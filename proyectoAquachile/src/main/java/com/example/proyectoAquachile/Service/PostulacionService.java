@@ -8,6 +8,8 @@ import com.example.proyectoAquachile.Repository.CandidatoRepository;
 import com.example.proyectoAquachile.Repository.DocumentoPostulacionRepository;
 import com.example.proyectoAquachile.Repository.OfertaLaboralRepository;
 import com.example.proyectoAquachile.Repository.PostulacionRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -24,7 +31,9 @@ import java.util.regex.Pattern;
 @Service
 public class PostulacionService {
 
+    private static final Logger log = LoggerFactory.getLogger(PostulacionService.class);
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final Path DIRECTORIO_BASE_STORAGE = Paths.get("storage-cv").toAbsolutePath().normalize();
 
     private final OfertaLaboralRepository ofertaRepository;
     private final CandidatoRepository candidatoRepository;
@@ -169,12 +178,31 @@ public class PostulacionService {
 
         try {
             Postulacion guardada = postulacionRepository.saveAndFlush(postulacion);
+            persistirEnCarpetaPrivada(nombreContenedor, cvValidado.nombreSeguro(), cvValidado.contenido());
             return aResumen(guardada);
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Ya existe una postulación registrada para este candidato y oferta."
             );
+        }
+    }
+
+    private void persistirEnCarpetaPrivada(String nombreContenedor, String nombreArchivo, byte[] contenido) {
+        try {
+            Path carpetaPostulante = DIRECTORIO_BASE_STORAGE.resolve(nombreContenedor).normalize();
+            if (!carpetaPostulante.startsWith(DIRECTORIO_BASE_STORAGE)) {
+                throw new SecurityException("Ruta de contenedor fuera del directorio privado permitido.");
+            }
+            Files.createDirectories(carpetaPostulante);
+            Path archivoDestino = carpetaPostulante.resolve(nombreArchivo).normalize();
+            if (!archivoDestino.startsWith(carpetaPostulante)) {
+                throw new SecurityException("Nombre de archivo inválido fuera de su carpeta asignada.");
+            }
+            Files.write(archivoDestino, contenido, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            log.info("[STORAGE-CV] Carpeta privada creada y CV almacenado en: {}", archivoDestino);
+        } catch (IOException ex) {
+            log.warn("[STORAGE-CV] No se pudo escribir respaldo físico en disco (persistido en MySQL): {}", ex.getMessage());
         }
     }
 

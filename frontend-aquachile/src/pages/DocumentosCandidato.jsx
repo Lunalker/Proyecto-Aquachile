@@ -101,9 +101,11 @@ export default function DocumentosCandidato() {
   const [postulacionActivaId, setPostulacionActivaId] = useState(state?.postulacionId || null);
   const [documento, setDocumento] = useState(null);
   const [candidatoInfo, setCandidatoInfo] = useState(null);
+  const [tieneSolicitudOEvaluacion, setTieneSolicitudOEvaluacion] = useState(false);
   const [archivo, setArchivo] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [procesando, setProcesando] = useState(false);
+  const [generandoFichaPdf, setGenerandoFichaPdf] = useState(false);
   const [analizando, setAnalizando] = useState(false);
   const [guardandoValidacion, setGuardandoValidacion] = useState(false);
   const [error, setError] = useState('');
@@ -129,21 +131,29 @@ export default function DocumentosCandidato() {
     setDocumento(null);
     setAnalisisMeta(null);
     setDatosEditables(null);
+    setTieneSolicitudOEvaluacion(false);
     setError('');
 
     async function cargarTodo() {
       try {
-        const [listaPostulaciones, candRes] = await Promise.all([
+        const [listaPostulaciones, candRes, solicitudesRes] = await Promise.all([
           listarPostulacionesCandidato(idCandidato).catch(() => []),
           analista
               ? api.get(`/candidatos/${idCandidato}`).catch(() => ({ data: null }))
               : Promise.resolve({ data: null }),
+          api.get('/solicitudes').catch(() => ({ data: [] })),
         ]);
 
         if (!activo) return;
         const posts = Array.isArray(listaPostulaciones) ? listaPostulaciones : [];
+        const listaSolicitudes = Array.isArray(solicitudesRes.data) ? solicitudesRes.data : [];
+        const poseeSolicitud = listaSolicitudes.some(
+          s => String(s.candidato?.id) === String(idCandidato)
+        );
+
         setPostulaciones(posts);
         setCandidatoInfo(candRes.data);
+        setTieneSolicitudOEvaluacion(poseeSolicitud);
 
         const elegida = posts.find(p => p.id === postulacionActivaId) || posts[0] || null;
         if (elegida) {
@@ -213,6 +223,11 @@ export default function DocumentosCandidato() {
     setObservacionesAnalista(resp?.observacionesAnalista || '');
   }
 
+  // Bloquea edición/re-análisis cuando ya fue validado o cuando ya existe solicitud/evaluación
+  const analisisValidado = analisisMeta?.estadoRevision === 'VALIDADO';
+  const soloLectura = !analista || analisisValidado || tieneSolicitudOEvaluacion;
+  const puedeEditar = analista && !soloLectura;
+
   function elegirArchivo(evento) {
     const seleccionado = evento.target.files?.[0] || null;
     setArchivo(null);
@@ -234,7 +249,7 @@ export default function DocumentosCandidato() {
 
   async function subir(evento) {
     evento.preventDefault();
-    if (!analista || !archivo || procesando) return;
+    if (!puedeEditar || !archivo || procesando) return;
     setError('');
     setMensaje('');
     setProcesando(true);
@@ -280,8 +295,37 @@ export default function DocumentosCandidato() {
     } finally { setProcesando(false); }
   }
 
+  async function descargarFichaPdf() {
+    if (generandoFichaPdf) return;
+    setError('');
+    setMensaje('');
+    setGenerandoFichaPdf(true);
+    try {
+      const respuesta = await api.get(`/documentos/candidatos/${idCandidato}/ficha-pdf`, {
+        responseType: 'blob',
+      });
+      const blob = new Blob([respuesta.data], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      const nombreLimpio = (state?.nombre || candidatoInfo?.nombre || `candidato_${idCandidato}`)
+        .trim()
+        .replace(/\s+/g, '_');
+      enlace.download = `Ficha_Candidato_${idCandidato}_${nombreLimpio}.pdf`;
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+      setMensaje('Ficha PDF generada, guardada en la carpeta del candidato y descargada.');
+    } catch {
+      setError('No se pudo generar la ficha PDF del candidato. Inténtalo nuevamente.');
+    } finally {
+      setGenerandoFichaPdf(false);
+    }
+  }
+
   async function eliminar() {
-    if (!analista || !documento || postulacionActual || procesando) return;
+    if (!puedeEditar || !documento || postulacionActual || procesando) return;
     if (!window.confirm('¿Eliminar el CV adjunto a este candidato? Esta acción invalidará el análisis asociado.')) return;
     setError('');
     setMensaje('');
@@ -299,7 +343,7 @@ export default function DocumentosCandidato() {
   }
 
   async function ejecutarAnalisisIa(forzar = false) {
-    if (!analista || !documento || analizando || procesando) return;
+    if (!puedeEditar || !documento || analizando || procesando) return;
     if (documento.analizableIa === false) {
       setError(documento.motivoNoAnalizable || 'Este formato no admite análisis automático con IA.');
       return;
@@ -324,10 +368,12 @@ export default function DocumentosCandidato() {
   }
 
   function actualizarCampoGeneral(campo, valor) {
+    if (!puedeEditar) return;
     setDatosEditables(prev => prev ? { ...prev, [campo]: valor } : prev);
   }
 
   function actualizarItemLista(listaKey, index, campo, valor, marcarCorregido = false) {
+    if (!puedeEditar) return;
     setDatosEditables(prev => {
       if (!prev || !Array.isArray(prev[listaKey])) return prev;
       const copia = prev[listaKey].map((item, idx) => {
@@ -343,7 +389,7 @@ export default function DocumentosCandidato() {
   }
 
   async function guardarRevision(confirmarValidacion) {
-    if (!analista || !datosEditables || guardandoValidacion) return;
+    if (!puedeEditar || !datosEditables || guardandoValidacion) return;
     setError('');
     setMensaje('');
     setGuardandoValidacion(true);
@@ -358,7 +404,7 @@ export default function DocumentosCandidato() {
           : await guardarValidacionAnalisis(idCandidato, payload);
       aplicarRespuestaAnalisis(resp);
       setMensaje(confirmarValidacion
-          ? 'Antecedentes validados correctamente. Ya están disponibles para el evaluador.'
+          ? 'Antecedentes validados correctamente. El informe ha quedado cerrado en modo solo lectura.'
           : 'Borrador de revisión humana guardado.');
     } catch (err) {
       setError(err.response?.data?.message || 'No se pudo guardar la revisión del análisis.');
@@ -371,7 +417,7 @@ export default function DocumentosCandidato() {
 
   async function agregarRequisito(e) {
     e.preventDefault();
-    if (!analista || !cargoActual || !nuevoReqNombre.trim() || guardandoReq) return;
+    if (!puedeEditar || !cargoActual || !nuevoReqNombre.trim() || guardandoReq) return;
     setGuardandoReq(true);
     setError('');
     try {
@@ -397,7 +443,7 @@ export default function DocumentosCandidato() {
   }
 
   async function cargarPlantillaCargo() {
-    if (!analista || !cargoActual || guardandoReq) return;
+    if (!puedeEditar || !cargoActual || guardandoReq) return;
     setGuardandoReq(true);
     setError('');
     try {
@@ -415,7 +461,7 @@ export default function DocumentosCandidato() {
   }
 
   async function quitarRequisito(idReq) {
-    if (!analista) return;
+    if (!puedeEditar) return;
     try {
       await eliminarRequisitoCargo(idReq);
       setRequisitosCargo(prev => prev.filter(r => r.id !== idReq));
@@ -482,7 +528,18 @@ export default function DocumentosCandidato() {
     )}
 
     <div className="form-helper-box">
-      <strong>Herramienta de apoyo profesional:</strong> la IA extrae antecedentes y citas verificables desde PDFs anonimizados. La validación y decisión final corresponden exclusivamente al equipo humano de AquaChile.
+      {soloLectura && analista ? (
+        <>
+          <strong>Informe documental cerrado (Solo lectura):</strong>{' '}
+          {analisisValidado
+            ? 'Este análisis ya fue validado y enviado al flujo de evaluación, por lo que no admite modificaciones ni nuevos reanálisis.'
+            : 'Este candidato ya cuenta con una solicitud de evaluación en curso o finalizada, por lo que su documentación quedó bloqueada.'}
+        </>
+      ) : (
+        <>
+          <strong>Herramienta de apoyo profesional:</strong> la IA extrae antecedentes y citas verificables desde PDFs anonimizados. La validación y decisión final corresponden exclusivamente al equipo humano de AquaChile.
+        </>
+      )}
     </div>
     {error && <p className="alert-box alert-box-error" role="alert">{error}</p>}
     {mensaje && <p className="alert-box alert-box-success" role="status">{mensaje}</p>}
@@ -501,10 +558,20 @@ export default function DocumentosCandidato() {
                 <strong>{documento.nombreArchivo}</strong>
                 <small>
                   {etiquetaTamano(documento.tamanoBytes)} · Subido el {new Date(documento.fechaCarga).toLocaleDateString('es-CL')}
-                  {documento.contenedorUuid ? ` · Contenedor: ${documento.contenedorUuid}` : ''}
                 </small>
+                {(documento.nombreContenedor || documento.contenedorUuid) && (
+                  <div style={{ marginTop: '0.35rem', fontSize: '0.8rem', color: '#0f766e' }}>
+                    <strong>Carpeta privada asignada:</strong>{' '}
+                    <code>{documento.nombreContenedor || documento.contenedorUuid}</code>
+                    {documento.hashSha256 && (
+                      <span style={{ display: 'block', color: '#64748b', fontSize: '0.74rem' }}>
+                        SHA-256: <code>{documento.hashSha256.slice(0, 20)}...</code>
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
-              {analista && (
+              {puedeEditar && (
                   <>
                     <button
                         type="button"
@@ -527,7 +594,7 @@ export default function DocumentosCandidato() {
                   </>
               )}
               <button type="button" className="btn btn-secondary" disabled={procesando} onClick={descargar}>Descargar CV</button>
-              {analista && !postulacionActual && (
+              {puedeEditar && !postulacionActual && (
                   <button type="button" className="btn btn-secondary" disabled={procesando} onClick={eliminar}>Eliminar CV</button>
               )}
             </div>
@@ -538,12 +605,42 @@ export default function DocumentosCandidato() {
             )}
           </div> : <div className="form-panel-body doc-empty">
             <strong>Este candidato todavía no tiene un CV adjunto.</strong>
-            <p>{analista ? 'Puedes subir uno desde el formulario inferior.' : 'El Analista de Reclutamiento puede adjuntarlo desde la ficha del candidato.'}</p>
+            <p>{puedeEditar ? 'Puedes subir uno desde el formulario inferior.' : 'No existen acciones de carga habilitadas para este registro.'}</p>
           </div>}
     </section>
 
-    {/* 2. Configuración profesional de requisitos del cargo (solo ANALISTA) */}
-    {analista && cargoActual && (
+    {/* Ficha integral del candidato en PDF */}
+    <section className="panel doc-panel" aria-label="Ficha PDF del candidato">
+      <div className="form-panel-head">
+        <h2>Ficha integral del candidato (PDF)</h2>
+        <p>
+          Consolidado descargable con antecedentes del postulante, solicitud, evaluación psicolaboral e informe de IA. Se guarda automáticamente en su carpeta privada del servidor.
+        </p>
+      </div>
+      <div className="form-panel-body">
+        <div className="doc-current">
+          <div className="doc-file-symbol">
+            <Icono nombre="documento" size={29} />
+          </div>
+          <div className="doc-file-info">
+            <strong>Ficha_Candidato_{idCandidato}.pdf</strong>
+            <small>Incluye ficha personal, estado del proceso, evaluación e informe documental.</small>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={generandoFichaPdf}
+            onClick={descargarFichaPdf}
+          >
+            <Icono nombre="documento" size={16} />
+            {generandoFichaPdf ? 'Generando PDF...' : 'Generar y descargar Ficha PDF'}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    {/* 2. Configuración profesional de requisitos del cargo (solo mientras el análisis no esté cerrado) */}
+    {puedeEditar && cargoActual && (
         <section className="panel doc-panel" aria-label="Requisitos profesionales del cargo">
           <div className="form-panel-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
             <div>
@@ -688,7 +785,7 @@ export default function DocumentosCandidato() {
         <section className="panel doc-panel" aria-label="Revisión humana del análisis IA">
           <div className="form-panel-head">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <h2>Análisis documental y revisión humana</h2>
+              <h2>{soloLectura ? 'Informe de análisis documental (IA)' : 'Análisis documental y revisión humana'}</h2>
               <span className={`status-badge ${analisisMeta.estadoRevision === 'VALIDADO' ? 'interno' : 'externo'}`}>
               {ETIQUETA_REVISION[analisisMeta.estadoRevision] || analisisMeta.estadoRevision}
             </span>
@@ -707,7 +804,7 @@ export default function DocumentosCandidato() {
                     id="ia-titulo"
                     type="text"
                     value={datosEditables.tituloProfesional || ''}
-                    disabled={!analista}
+                    disabled={!puedeEditar}
                     onChange={e => actualizarCampoGeneral('tituloProfesional', e.target.value)}
                 />
               </div>
@@ -717,7 +814,7 @@ export default function DocumentosCandidato() {
                     id="ia-resumen"
                     rows={3}
                     value={datosEditables.resumenProfesionalObjetivo || ''}
-                    disabled={!analista}
+                    disabled={!puedeEditar}
                     onChange={e => actualizarCampoGeneral('resumenProfesionalObjetivo', e.target.value)}
                 />
               </div>
@@ -835,7 +932,7 @@ export default function DocumentosCandidato() {
                                   <strong style={{ fontSize: '1rem', color: '#0f172a' }}>{req.requisito}</strong>
                                 </div>
 
-                                {analista ? (
+                                {puedeEditar ? (
                                     <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                                       <select
                                           aria-label={`Estado de cumplimiento ${req.requisito}`}
@@ -924,7 +1021,7 @@ export default function DocumentosCandidato() {
                                 </small>
                               </p>
                           )}
-                          {analista && (
+                          {puedeEditar && (
                               <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                                 <input
                                     type="text"
@@ -1013,13 +1110,13 @@ export default function DocumentosCandidato() {
                   id="obs-analista"
                   rows={3}
                   value={observacionesAnalista}
-                  disabled={!analista || guardandoValidacion}
+                  disabled={!puedeEditar || guardandoValidacion}
                   onChange={e => setObservacionesAnalista(e.target.value)}
                   placeholder="Registra aclaraciones, puntos verificados telefónicamente o aspectos a profundizar en entrevista..."
               />
             </div>
 
-            {analista && (
+            {puedeEditar && (
                 <div className="form-actions">
                   <button
                       type="button"
@@ -1044,8 +1141,8 @@ export default function DocumentosCandidato() {
         </section>
     )}
 
-    {/* 4. Carga directa heredada solo cuando no existe postulación pública */}
-    {analista && postulaciones.length === 0 && (
+    {/* 4. Carga directa heredada solo cuando no existe postulación pública y el proceso sigue abierto */}
+    {puedeEditar && postulaciones.length === 0 && (
         <section className="panel doc-panel" aria-label="Subir currículum">
           <div className="form-panel-head">
             <h2>{documento ? 'Reemplazar currículum' : 'Adjuntar currículum'}</h2>

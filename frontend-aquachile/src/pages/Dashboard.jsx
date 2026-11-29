@@ -223,6 +223,9 @@ export default function Dashboard() {
                 {candidatosFiltrados.map(c => {
                   const solicitud = ultimaSolicitudPorCandidato.get(c.id);
                   const evaluacion = solicitud ? evaluacionPorSolicitud.get(solicitud.id) : null;
+                  const yaEvaluado =
+                    String(solicitud?.estado ?? '').toLowerCase() === 'finalizada' ||
+                    Boolean(evaluacion?.estadoEvaluacion);
 
                   return (
                     <tr key={c.id}>
@@ -257,7 +260,15 @@ export default function Dashboard() {
                       <td>
                         <div className="table-actions">
                           <Link className="btn btn-secondary btn-small" to={`/candidatos/${c.id}`}>
-                            <Icono nombre="editar" size={14} />Ver / Editar
+                            {yaEvaluado ? (
+                              <>
+                                <Icono nombre="clipboard" size={14} />Ver ficha
+                              </>
+                            ) : (
+                              <>
+                                <Icono nombre="editar" size={14} />Ver / Editar
+                              </>
+                            )}
                           </Link>
                           {!solicitud && (
                             <Link className="btn btn-soft btn-small" to={`/nueva-solicitud/${c.id}`}>

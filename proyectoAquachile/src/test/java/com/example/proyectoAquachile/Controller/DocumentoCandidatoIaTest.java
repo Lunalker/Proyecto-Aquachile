@@ -7,6 +7,7 @@ import com.example.proyectoAquachile.Model.Candidato;
 import com.example.proyectoAquachile.Model.DocumentoCandidato;
 import com.example.proyectoAquachile.Repository.CandidatoRepository;
 import com.example.proyectoAquachile.Repository.DocumentoCandidatoRepository;
+import com.example.proyectoAquachile.Service.FichaPdfService;
 import com.example.proyectoAquachile.Service.GestionAnalisisCvService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(MockitoExtension.class)
 class DocumentoCandidatoIaTest {
 
+
+    @Mock
+    private FichaPdfService fichaPdfService;
+
     @Mock
     private DocumentoCandidatoRepository documentos;
 
@@ -49,7 +54,7 @@ class DocumentoCandidatoIaTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         DocumentoCandidatoController controller = new DocumentoCandidatoController(
-                documentos, candidatos, gestionAnalisisService);
+                documentos, candidatos, gestionAnalisisService, fichaPdfService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 

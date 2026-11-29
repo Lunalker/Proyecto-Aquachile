@@ -2,6 +2,7 @@ package com.example.proyectoAquachile.Controller;
 
 import com.example.proyectoAquachile.Config.OpenApiConfig;
 import com.example.proyectoAquachile.Model.Candidato;
+import com.example.proyectoAquachile.Model.Postulacion;
 import com.example.proyectoAquachile.Repository.CandidatoRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -11,18 +12,28 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/candidatos")
 @Tag(name = "2. Candidatos", description = "Gestión administrativa de candidatos registrados en el proceso de selección.")
 public class CandidatoController {
+
+    private static final Logger log = LoggerFactory.getLogger(CandidatoController.class);
+    private static final Path DIRECTORIO_BASE_STORAGE = Paths.get("storage-cv").toAbsolutePath().normalize();
 
     @Autowired
     private CandidatoRepository candidatoRepository;
@@ -60,7 +71,7 @@ public class CandidatoController {
 
     @Operation(
             summary = "Registrar nuevo candidato (Solo ANALISTA)",
-            description = "Crea un registro de candidato desde el panel administrativo. Requiere rol `ANALISTA` y encabezado `X-CSRF-TOKEN`.",
+            description = "Crea un registro de candidato desde el panel administrativo y genera su carpeta privada en almacenamiento. Requiere rol `ANALISTA` y encabezado `X-CSRF-TOKEN`.",
             security = {
                     @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT),
                     @SecurityRequirement(name = OpenApiConfig.SCHEME_CSRF_HEADER)
@@ -78,7 +89,9 @@ public class CandidatoController {
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                             examples = @ExampleObject(value = "{\"nombre\": \"Matías Paredes\", \"correo\": \"matias.paredes@ejemplo.cl\", \"telefono\": \"+56987654321\", \"cargoPostula\": \"Jefe de Centro de Cultivo\", \"familiaCargo\": \"Operaciones Mar\", \"origen\": \"Portal Interno\", \"ubicacion\": \"Calbuco\", \"unidad\": \"Producción Agua Mar\"}")))
             @RequestBody Candidato candidato) {
-        return candidatoRepository.save(candidato);
+        Candidato guardado = candidatoRepository.save(candidato);
+        crearCarpetaPrivadaCandidato(guardado);
+        return guardado;
     }
 
     @Operation(
@@ -126,6 +139,22 @@ public class CandidatoController {
         existente.setHoraCita(nuevosDatos.getHoraCita());
 
         return candidatoRepository.save(existente);
+    }
+
+    private void crearCarpetaPrivadaCandidato(Candidato candidato) {
+        if (candidato == null) return;
+        try {
+            String uuid = UUID.randomUUID().toString();
+            String nombreCarpeta = Postulacion.generarNombreContenedorSeguro(candidato.getNombre(), uuid);
+            Path carpeta = DIRECTORIO_BASE_STORAGE.resolve(nombreCarpeta).normalize();
+            if (!carpeta.startsWith(DIRECTORIO_BASE_STORAGE)) {
+                throw new SecurityException("Ruta de carpeta fuera del directorio privado permitido.");
+            }
+            Files.createDirectories(carpeta);
+            log.info("[STORAGE-CV] Carpeta privada creada para registro interno: {}", carpeta);
+        } catch (IOException ex) {
+            log.warn("[STORAGE-CV] No se pudo crear la carpeta física del candidato: {}", ex.getMessage());
+        }
     }
 
     private boolean estaVacio(String texto) {

@@ -6,8 +6,10 @@ import com.example.proyectoAquachile.Dto.PreguntasApoyoDTO;
 import com.example.proyectoAquachile.Dto.ValidacionAnalisisRequestDTO;
 import com.example.proyectoAquachile.Model.Candidato;
 import com.example.proyectoAquachile.Model.DocumentoCandidato;
+import com.example.proyectoAquachile.Model.Postulacion;
 import com.example.proyectoAquachile.Repository.CandidatoRepository;
 import com.example.proyectoAquachile.Repository.DocumentoCandidatoRepository;
+import com.example.proyectoAquachile.Service.FichaPdfService;
 import com.example.proyectoAquachile.Service.GestionAnalisisCvService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -17,6 +19,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -31,8 +35,15 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -46,18 +57,24 @@ import java.util.zip.ZipInputStream;
 @Tag(name = "5. Documentos y CV", description = "Carga, consulta, descarga y eliminación de currículums asociados a candidatos.")
 public class DocumentoCandidatoController {
 
+    private static final Logger log = LoggerFactory.getLogger(DocumentoCandidatoController.class);
     private static final long MAX_BYTES = 5L * 1024L * 1024L;
+    private static final Path DIRECTORIO_BASE_STORAGE = Paths.get("storage-cv").toAbsolutePath().normalize();
+
     private final DocumentoCandidatoRepository documentos;
     private final CandidatoRepository candidatos;
     private final GestionAnalisisCvService gestionAnalisisService;
+    private final FichaPdfService fichaPdfService;
 
     public DocumentoCandidatoController(
             DocumentoCandidatoRepository documentos,
             CandidatoRepository candidatos,
-            GestionAnalisisCvService gestionAnalisisService) {
+            GestionAnalisisCvService gestionAnalisisService,
+            FichaPdfService fichaPdfService) {
         this.documentos = documentos;
         this.candidatos = candidatos;
         this.gestionAnalisisService = gestionAnalisisService;
+        this.fichaPdfService = fichaPdfService;
     }
 
     @Schema(name = "DocumentoInfo", description = "Metadatos del currículum adjunto a un candidato y su compatibilidad con el motor de análisis IA.")
@@ -145,6 +162,27 @@ public class DocumentoCandidatoController {
                 .body(documento.getContenido());
     }
 
+
+    @Operation(
+            summary = "Generar, guardar y descargar Ficha PDF integral del candidato",
+            description = "Genera un PDF con los datos del candidato, solicitud, evaluación psicolaboral e informe de IA, lo almacena en su carpeta privada en storage-cv y lo descarga.",
+            security = @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT)
+    )
+    @GetMapping("/candidatos/{candidatoId}/ficha-pdf")
+    public ResponseEntity<byte[]> descargarFichaPdf(
+            @Parameter(description = "ID del candidato", example = "1") @PathVariable Long candidatoId) {
+        FichaPdfService.FichaPdfGenerada ficha = fichaPdfService.generarYGuardarFichaPdf(candidatoId);
+        ContentDisposition disposicion = ContentDisposition.attachment()
+                .filename(ficha.nombreArchivo(), StandardCharsets.UTF_8)
+                .build();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposicion.toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(ficha.contenido().length)
+                .body(ficha.contenido());
+    }
+
     @Operation(
             summary = "Adjuntar o reemplazar CV de un candidato (Solo ANALISTA)",
             description = "Carga un archivo PDF, DOC o DOCX (máx. 5 MB) verificando su firma binaria real (magic bytes). Si ya existía un CV o análisis IA previo, lo invalida automáticamente.",
@@ -194,7 +232,48 @@ public class DocumentoCandidatoController {
         documento.setContenido(contenido);
         documento.setFechaCarga(LocalDateTime.now());
         documento.setAnalisisIa(null);
-        return aInfo(documentos.save(documento));
+
+        DocumentoCandidato guardado = documentos.save(documento);
+        persistirCvEnCarpetaPrivada(candidato.getNombre(), nombre, contenido);
+        return aInfo(guardado);
+    }
+
+    private void persistirCvEnCarpetaPrivada(String nombreCandidato, String nombreArchivo, byte[] contenido) {
+        try {
+            Files.createDirectories(DIRECTORIO_BASE_STORAGE);
+            String ejemploConUuid = Postulacion.generarNombreContenedorSeguro(nombreCandidato, UUID.randomUUID().toString());
+            String prefijoNombre = ejemploConUuid.substring(0, ejemploConUuid.lastIndexOf('_') + 1);
+
+            Path carpetaDestino = null;
+            try (Stream<Path> carpetas = Files.list(DIRECTORIO_BASE_STORAGE)) {
+                Optional<Path> existente = carpetas
+                        .filter(Files::isDirectory)
+                        .filter(p -> p.getFileName().toString().startsWith(prefijoNombre))
+                        .findFirst();
+                if (existente.isPresent()) {
+                    carpetaDestino = existente.get().normalize();
+                }
+            }
+
+            if (carpetaDestino == null) {
+                carpetaDestino = DIRECTORIO_BASE_STORAGE.resolve(ejemploConUuid).normalize();
+                Files.createDirectories(carpetaDestino);
+            }
+
+            if (!carpetaDestino.startsWith(DIRECTORIO_BASE_STORAGE)) {
+                throw new SecurityException("Ruta de contenedor fuera del directorio privado permitido.");
+            }
+
+            Path archivoDestino = carpetaDestino.resolve(nombreArchivo).normalize();
+            if (!archivoDestino.startsWith(carpetaDestino)) {
+                throw new SecurityException("Nombre de archivo inválido fuera de su carpeta asignada.");
+            }
+
+            Files.write(archivoDestino, contenido, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            log.info("[STORAGE-CV] CV interno almacenado en carpeta privada: {}", archivoDestino);
+        } catch (IOException ex) {
+            log.warn("[STORAGE-CV] No se pudo guardar respaldo físico del CV interno: {}", ex.getMessage());
+        }
     }
 
     @Operation(
@@ -387,3 +466,4 @@ public class DocumentoCandidatoController {
         return false;
     }
 }
+

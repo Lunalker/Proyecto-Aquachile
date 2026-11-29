@@ -66,6 +66,10 @@ public class PostulacionController {
             @RequestParam(value = "ubicacion", required = false) String ubicacion,
             @Parameter(description = "Área o unidad de interés (opcional)", example = "Operaciones")
             @RequestParam(value = "unidad", required = false) String unidad,
+            @Parameter(description = "Fecha de entrevista agendada (opcional)", example = "2026-12-01")
+            @RequestParam(value = "fechaCita", required = false) String fechaCita,
+            @Parameter(description = "Hora de inicio del bloque de entrevista (opcional)", example = "10:00")
+            @RequestParam(value = "horaCita", required = false) String horaCita,
             @Parameter(
                     description = "Archivo Currículum Vitae en formato PDF, DOC o DOCX (máximo 5 MB)",
                     required = true,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { validarCandidato } from '../utils/validarCandidato';
 import {
   CATALOGO_CARGOS,
@@ -15,6 +16,7 @@ import {
   BLOQUES_HORARIOS_40_MIN,
   construirUrlGoogleCalendar,
 } from '../utils/generarEnlaceGoogleCalendar';
+import EstadoBadge from '../components/EstadoBadge';
 import Icono from '../components/Icono';
 
 const API_CANDIDATOS = '/candidatos';
@@ -59,10 +61,16 @@ const camposTextoEdicion = [
 
 export default function CandidatoDetalle() {
   const { idCandidato } = useParams();
+  const { usuario } = useAuth();
+  const esAnalista = usuario?.rol === 'ANALISTA';
+
   const [candidato, setCandidato] = useState(null);
   const [formulario, setFormulario] = useState(null);
   const [candidatosExistentes, setCandidatosExistentes] = useState([]);
   const [tieneSolicitud, setTieneSolicitud] = useState(false);
+  const [yaEvaluado, setYaEvaluado] = useState(false);
+  const [solicitudAsociada, setSolicitudAsociada] = useState(null);
+  const [evaluacionAsociada, setEvaluacionAsociada] = useState(null);
   const [modoManual, setModoManual] = useState({
     cargoPostula: false,
     familiaCargo: false,
@@ -123,30 +131,72 @@ export default function CandidatoDetalle() {
       setCandidato(null);
       setFormulario(null);
       setTieneSolicitud(false);
+      setYaEvaluado(false);
+      setSolicitudAsociada(null);
+      setEvaluacionAsociada(null);
       try {
-        const [respuesta, todosRes, solicitudesRes] = await Promise.all([
+        const [candidatoRes, todosRes, solicitudesRes, evaluacionesRes] = await Promise.allSettled([
           api.get(`${API_CANDIDATOS}/${idCandidato}`),
-          api.get(API_CANDIDATOS).catch(() => ({ data: [] })),
-          api.get('/solicitudes').catch(() => ({ data: [] })),
+          esAnalista ? api.get(API_CANDIDATOS) : Promise.resolve({ data: [] }),
+          api.get('/solicitudes'),
+          api.get('/evaluaciones'),
         ]);
         if (!activo) return;
-        const lista = Array.isArray(todosRes.data) ? todosRes.data : [];
-        const listaSolicitudes = Array.isArray(solicitudesRes.data) ? solicitudesRes.data : [];
-        const existe = listaSolicitudes.some(
-          (s) => String(s.candidato?.id) === String(idCandidato)
+
+        const lista =
+          todosRes.status === 'fulfilled' && Array.isArray(todosRes.value?.data)
+            ? todosRes.value.data
+            : [];
+        const listaSolicitudes =
+          solicitudesRes.status === 'fulfilled' && Array.isArray(solicitudesRes.value?.data)
+            ? solicitudesRes.value.data
+            : [];
+        const listaEvaluaciones =
+          evaluacionesRes.status === 'fulfilled' && Array.isArray(evaluacionesRes.value?.data)
+            ? evaluacionesRes.value.data
+            : [];
+
+        const solicitudesCandidato = listaSolicitudes
+          .filter((s) => String(s.candidato?.id) === String(idCandidato))
+          .sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+
+        const ultimaSolicitud = solicitudesCandidato[0] || null;
+        const datosCandidato =
+          candidatoRes.status === 'fulfilled' && candidatoRes.value?.data
+            ? candidatoRes.value.data
+            : ultimaSolicitud?.candidato || null;
+
+        if (!datosCandidato) {
+          const status = candidatoRes.status === 'rejected' ? candidatoRes.reason?.response?.status : 404;
+          setError(
+            status === 404
+              ? 'No se encontró el candidato solicitado.'
+              : 'No se pudo cargar el candidato. Revisa los permisos o la conexión con Spring Boot.'
+          );
+          return;
+        }
+
+        const evaluacionEncontrada = ultimaSolicitud
+          ? listaEvaluaciones.find((ev) => String(ev.solicitud?.id) === String(ultimaSolicitud.id)) || null
+          : null;
+
+        const existe = solicitudesCandidato.length > 0;
+        const evaluado = solicitudesCandidato.some(
+          (s) =>
+            String(s.estado ?? '').toLowerCase() === 'finalizada' ||
+            listaEvaluaciones.some((ev) => String(ev.solicitud?.id) === String(s.id))
         );
 
         setCandidatosExistentes(lista);
         setTieneSolicitud(existe);
-        setCandidato(respuesta.data);
-        setFormulario(desdeCandidato(respuesta.data));
-      } catch (err) {
+        setYaEvaluado(evaluado);
+        setSolicitudAsociada(ultimaSolicitud);
+        setEvaluacionAsociada(evaluacionEncontrada);
+        setCandidato(datosCandidato);
+        setFormulario(desdeCandidato(datosCandidato));
+      } catch {
         if (!activo) return;
-        setError(
-          err.response?.status === 404
-            ? 'No se encontró el candidato solicitado.'
-            : 'No se pudo cargar el candidato. Revisa que Spring Boot y MySQL estén funcionando.'
-        );
+        setError('No se pudo cargar el candidato. Revisa que Spring Boot y MySQL estén funcionando.');
       } finally {
         if (activo) setCargando(false);
       }
@@ -155,9 +205,10 @@ export default function CandidatoDetalle() {
     return () => {
       activo = false;
     };
-  }, [idCandidato]);
+  }, [idCandidato, esAnalista]);
 
   function iniciarEdicion() {
+    if (!esAnalista || yaEvaluado) return;
     setError('');
     setMensaje('');
     setErrores({});
@@ -240,7 +291,7 @@ export default function CandidatoDetalle() {
 
   async function guardarCambios(event) {
     event.preventDefault();
-    if (guardando || !formulario) return;
+    if (!esAnalista || guardando || !formulario || yaEvaluado) return;
     setError('');
     setMensaje('');
     const { datos, errores: erroresActuales, valido } = validarCandidato(formulario);
@@ -348,11 +399,15 @@ export default function CandidatoDetalle() {
         <div>
           <p className="eyebrow">GESTIÓN DE CANDIDATOS</p>
           <h1 className="page-title">Ficha de candidato #{idCandidato}</h1>
-          <p className="page-description">Consulta y actualiza los antecedentes registrados.</p>
+          <p className="page-description">
+            {!esAnalista || yaEvaluado
+              ? 'Consulta los antecedentes registrados y el resultado de la evaluación psicolaboral.'
+              : 'Consulta y actualiza los antecedentes registrados.'}
+          </p>
         </div>
-        <Link to="/" className="btn btn-secondary">
+        <Link to={esAnalista ? '/' : '/solicitudes'} className="btn btn-secondary">
           <Icono nombre="flecha" size={15} className="rotate-180" />
-          Volver al panel
+          {esAnalista ? 'Volver al panel' : 'Volver a solicitudes'}
         </Link>
       </div>
       {mensaje && (
@@ -372,209 +427,264 @@ export default function CandidatoDetalle() {
       ) : !candidato ? (
         <div className="panel empty-state">No se pudo mostrar la información.</div>
       ) : (
-        <section className="panel form-panel">
-          <div className="form-panel-head">
-            <h2>{editando ? 'Editar información' : 'Información del postulante'}</h2>
-            <p>
-              {editando
-                ? 'Modifica los datos necesarios y guarda los cambios.'
-                : 'Antecedentes principales asociados al registro.'}
-            </p>
-          </div>
-          {!editando ? (
-            <>
-              <dl className="detail-grid">
-                {camposDetalle.map(({ nombre, etiqueta }) => (
-                  <div key={nombre} className="detail-item">
-                    <dt>{etiqueta}</dt>
-                    <dd>{candidato[nombre] || 'No registrado'}</dd>
+        <>
+          <section className="panel form-panel">
+            <div className="form-panel-head">
+              <h2>{editando ? 'Editar información' : 'Información del postulante'}</h2>
+              <p>
+                {editando
+                  ? 'Modifica los datos necesarios y guarda los cambios.'
+                  : 'Antecedentes principales asociados al registro.'}
+              </p>
+            </div>
+            {!editando ? (
+              <>
+                <dl className="detail-grid">
+                  {camposDetalle.map(({ nombre, etiqueta }) => (
+                    <div key={nombre} className="detail-item">
+                      <dt>{etiqueta}</dt>
+                      <dd>{candidato[nombre] || 'No registrado'}</dd>
+                    </div>
+                  ))}
+                  <div className="detail-item">
+                    <dt>Origen</dt>
+                    <dd>
+                      <span
+                        className={`status-badge ${
+                          String(candidato.origen).toLowerCase() === 'interno' ? 'interno' : 'externo'
+                        }`}
+                      >
+                        {candidato.origen || 'No registrado'}
+                      </span>
+                    </dd>
                   </div>
-                ))}
+                  <div className="detail-item">
+                    <dt>Fecha de entrevista agendada</dt>
+                    <dd>{candidato.fechaCita || 'Sin agendar'}</dd>
+                  </div>
+                  <div className="detail-item">
+                    <dt>Hora de entrevista agendada</dt>
+                    <dd>{obtenerEtiquetaBloque(candidato.horaCita)}</dd>
+                  </div>
+                  {urlGoogleCalendar && (
+                    <div className="detail-item">
+                      <dt>Google Calendar</dt>
+                      <dd>
+                        <a
+                          href={urlGoogleCalendar}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-secondary btn-small"
+                        >
+                          Ver cita en Google Calendar
+                        </a>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+
+                <div className="form-actions">
+                  {esAnalista && !yaEvaluado && (
+                    <button type="button" className="btn btn-secondary" onClick={iniciarEdicion}>
+                      <Icono nombre="editar" size={16} />
+                      Editar candidato
+                    </button>
+                  )}
+                  <Link
+                    className="btn btn-secondary"
+                    to={`/documentos/${candidato.id}`}
+                    state={{ nombre: candidato.nombre }}
+                  >
+                    <Icono nombre="clipboard" size={16} />
+                    Documentos / CV
+                  </Link>
+                  {esAnalista && !tieneSolicitud && (
+                    <Link className="btn btn-primary" to={`/nueva-solicitud/${candidato.id}`}>
+                      <Icono nombre="mas" size={16} />
+                      Crear solicitud
+                    </Link>
+                  )}
+                </div>
+              </>
+            ) : (
+              <form onSubmit={guardarCambios} noValidate>
+                <div className="form-panel-body">
+                  <div className="form-grid">
+                    {camposTextoEdicion.map(({ nombre, etiqueta, requerido, tipo }) => (
+                      <div className="field" key={nombre}>
+                        <label htmlFor={`campo-${nombre}`}>
+                          {etiqueta}
+                          {requerido ? ' *' : ''}
+                        </label>
+                        <input
+                          id={`campo-${nombre}`}
+                          name={nombre}
+                          type={tipo || 'text'}
+                          required={Boolean(requerido)}
+                          value={formulario[nombre]}
+                          onChange={actualizarCampo}
+                          aria-invalid={Boolean(errores[nombre])}
+                          aria-describedby={errores[nombre] ? `error-${nombre}` : undefined}
+                          disabled={guardando}
+                        />
+                        {errores[nombre] && (
+                          <p id={`error-${nombre}`} className="field-error mt-1 text-sm text-red-700">
+                            {errores[nombre]}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+
+                    {renderCampoCatalogoEdicion({
+                      nombre: 'cargoPostula',
+                      etiqueta: 'Cargo al que postula',
+                      requerido: true,
+                      opciones: opcionesCargos,
+                      placeholderSelect: 'Selecciona un cargo...',
+                    })}
+
+                    {renderCampoCatalogoEdicion({
+                      nombre: 'familiaCargo',
+                      etiqueta: 'Familia de cargo',
+                      requerido: false,
+                      opciones: opcionesFamilias,
+                      placeholderSelect: 'Selecciona familia de cargo...',
+                    })}
+
+                    {renderCampoCatalogoEdicion({
+                      nombre: 'ubicacion',
+                      etiqueta: 'Ubicación',
+                      requerido: false,
+                      opciones: opcionesUbicaciones,
+                      placeholderSelect: 'Selecciona ubicación...',
+                    })}
+
+                    {renderCampoCatalogoEdicion({
+                      nombre: 'unidad',
+                      etiqueta: 'Unidad',
+                      requerido: false,
+                      opciones: opcionesUnidades,
+                      placeholderSelect: 'Selecciona unidad...',
+                    })}
+
+                    <div className="field">
+                      <label htmlFor="campo-origen">Origen</label>
+                      <select
+                        id="campo-origen"
+                        name="origen"
+                        value={formulario.origen}
+                        onChange={actualizarCampo}
+                        disabled={guardando}
+                      >
+                        <option value="Externo">Externo</option>
+                        <option value="Interno">Interno</option>
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="campo-fechaCita">Fecha de entrevista</label>
+                      <input
+                        id="campo-fechaCita"
+                        name="fechaCita"
+                        type="date"
+                        value={formulario.fechaCita}
+                        onChange={actualizarCampo}
+                        disabled={guardando}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="campo-horaCita">Bloque horario (40 min)</label>
+                      <select
+                        id="campo-horaCita"
+                        name="horaCita"
+                        value={formulario.horaCita}
+                        onChange={actualizarCampo}
+                        disabled={guardando}
+                      >
+                        <option value="">Sin hora asignada</option>
+                        {formulario.horaCita &&
+                          !BLOQUES_HORARIOS_40_MIN.some((b) => b.valor === formulario.horaCita) && (
+                            <option value={formulario.horaCita}>{formulario.horaCita} hrs</option>
+                          )}
+                        {BLOQUES_HORARIOS_40_MIN.map((bloque) => (
+                          <option key={bloque.valor} value={bloque.valor}>
+                            {bloque.etiqueta}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={guardando}
+                    onClick={cancelarEdicion}
+                  >
+                    Cancelar
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={guardando}>
+                    <Icono nombre="check" size={16} />
+                    {guardando ? 'Guardando...' : 'Guardar cambios'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+
+          {solicitudAsociada && (
+            <section className="panel form-panel" aria-label="Resultado de evaluación psicolaboral">
+              <div className="form-panel-head">
+                <h2>Resultado de evaluación psicolaboral</h2>
+                <p>Informe y observaciones registradas por el profesional evaluador.</p>
+              </div>
+              <dl className="detail-grid">
                 <div className="detail-item">
-                  <dt>Origen</dt>
+                  <dt>Solicitud asociada</dt>
+                  <dd>#{solicitudAsociada.id} · {solicitudAsociada.cargo || 'Sin cargo'}</dd>
+                </div>
+                <div className="detail-item">
+                  <dt>Estado del proceso</dt>
                   <dd>
-                    <span
-                      className={`status-badge ${
-                        String(candidato.origen).toLowerCase() === 'interno' ? 'interno' : 'externo'
-                      }`}
-                    >
-                      {candidato.origen || 'No registrado'}
-                    </span>
+                    <EstadoBadge estado={solicitudAsociada.estado} />
                   </dd>
                 </div>
                 <div className="detail-item">
-                  <dt>Fecha de entrevista agendada</dt>
-                  <dd>{candidato.fechaCita || 'Sin agendar'}</dd>
+                  <dt>Profesional responsable</dt>
+                  <dd>{solicitudAsociada.profesionalResponsable || 'No asignado'}</dd>
                 </div>
                 <div className="detail-item">
-                  <dt>Hora de entrevista agendada</dt>
-                  <dd>{obtenerEtiquetaBloque(candidato.horaCita)}</dd>
+                  <dt>Fecha de solicitud</dt>
+                  <dd>{String(solicitudAsociada.fechaSolicitud ?? '').slice(0, 10) || 'No registrada'}</dd>
                 </div>
-                {urlGoogleCalendar && (
-                  <div className="detail-item">
-                    <dt>Google Calendar</dt>
-                    <dd>
-                      <a
-                        href={urlGoogleCalendar}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-secondary btn-small"
-                      >
-                        Ver cita en Google Calendar
-                      </a>
-                    </dd>
+                <div className="detail-item">
+                  <dt>Resultado de evaluación</dt>
+                  <dd>
+                    <strong>{evaluacionAsociada?.estadoEvaluacion || 'Pendiente de dictamen'}</strong>
+                  </dd>
+                </div>
+                <div className="detail-item">
+                  <dt>Fecha de evaluación</dt>
+                  <dd>{String(evaluacionAsociada?.fechaEvaluacion ?? '').slice(0, 10) || 'Sin fecha'}</dd>
+                </div>
+                {solicitudAsociada.observaciones && (
+                  <div className="detail-item" style={{ gridColumn: '1 / -1' }}>
+                    <dt>Observaciones de la solicitud</dt>
+                    <dd style={{ whiteSpace: 'pre-wrap' }}>{solicitudAsociada.observaciones}</dd>
                   </div>
                 )}
+                <div className="detail-item" style={{ gridColumn: '1 / -1' }}>
+                  <dt>Detalle / Informe del evaluador</dt>
+                  <dd style={{ whiteSpace: 'pre-wrap' }}>
+                    {evaluacionAsociada?.resultado || 'El evaluador aún no ha registrado observaciones detalladas.'}
+                  </dd>
+                </div>
               </dl>
-
-              <div className="form-actions">
-                <button type="button" className="btn btn-secondary" onClick={iniciarEdicion}>
-                  <Icono nombre="editar" size={16} />
-                  Editar candidato
-                </button>
-                <Link
-                  className="btn btn-secondary"
-                  to={`/documentos/${candidato.id}`}
-                  state={{ nombre: candidato.nombre }}
-                >
-                  <Icono nombre="clipboard" size={16} />
-                  Documentos / CV
-                </Link>
-                {!tieneSolicitud && (
-                  <Link className="btn btn-primary" to={`/nueva-solicitud/${candidato.id}`}>
-                    <Icono nombre="mas" size={16} />
-                    Crear solicitud
-                  </Link>
-                )}
-              </div>
-            </>
-          ) : (
-            <form onSubmit={guardarCambios} noValidate>
-              <div className="form-panel-body">
-                <div className="form-grid">
-                  {camposTextoEdicion.map(({ nombre, etiqueta, requerido, tipo }) => (
-                    <div className="field" key={nombre}>
-                      <label htmlFor={`campo-${nombre}`}>
-                        {etiqueta}
-                        {requerido ? ' *' : ''}
-                      </label>
-                      <input
-                        id={`campo-${nombre}`}
-                        name={nombre}
-                        type={tipo || 'text'}
-                        required={Boolean(requerido)}
-                        value={formulario[nombre]}
-                        onChange={actualizarCampo}
-                        aria-invalid={Boolean(errores[nombre])}
-                        aria-describedby={errores[nombre] ? `error-${nombre}` : undefined}
-                        disabled={guardando}
-                      />
-                      {errores[nombre] && (
-                        <p id={`error-${nombre}`} className="field-error mt-1 text-sm text-red-700">
-                          {errores[nombre]}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-
-                  {renderCampoCatalogoEdicion({
-                    nombre: 'cargoPostula',
-                    etiqueta: 'Cargo al que postula',
-                    requerido: true,
-                    opciones: opcionesCargos,
-                    placeholderSelect: 'Selecciona un cargo...',
-                  })}
-
-                  {renderCampoCatalogoEdicion({
-                    nombre: 'familiaCargo',
-                    etiqueta: 'Familia de cargo',
-                    requerido: false,
-                    opciones: opcionesFamilias,
-                    placeholderSelect: 'Selecciona familia de cargo...',
-                  })}
-
-                  {renderCampoCatalogoEdicion({
-                    nombre: 'ubicacion',
-                    etiqueta: 'Ubicación',
-                    requerido: false,
-                    opciones: opcionesUbicaciones,
-                    placeholderSelect: 'Selecciona ubicación...',
-                  })}
-
-                  {renderCampoCatalogoEdicion({
-                    nombre: 'unidad',
-                    etiqueta: 'Unidad',
-                    requerido: false,
-                    opciones: opcionesUnidades,
-                    placeholderSelect: 'Selecciona unidad...',
-                  })}
-
-                  <div className="field">
-                    <label htmlFor="campo-origen">Origen</label>
-                    <select
-                      id="campo-origen"
-                      name="origen"
-                      value={formulario.origen}
-                      onChange={actualizarCampo}
-                      disabled={guardando}
-                    >
-                      <option value="Externo">Externo</option>
-                      <option value="Interno">Interno</option>
-                    </select>
-                  </div>
-
-                  <div className="field">
-                    <label htmlFor="campo-fechaCita">Fecha de entrevista</label>
-                    <input
-                      id="campo-fechaCita"
-                      name="fechaCita"
-                      type="date"
-                      value={formulario.fechaCita}
-                      onChange={actualizarCampo}
-                      disabled={guardando}
-                    />
-                  </div>
-
-                  <div className="field">
-                    <label htmlFor="campo-horaCita">Bloque horario (40 min)</label>
-                    <select
-                      id="campo-horaCita"
-                      name="horaCita"
-                      value={formulario.horaCita}
-                      onChange={actualizarCampo}
-                      disabled={guardando}
-                    >
-                      <option value="">Sin hora asignada</option>
-                      {formulario.horaCita &&
-                        !BLOQUES_HORARIOS_40_MIN.some((b) => b.valor === formulario.horaCita) && (
-                          <option value={formulario.horaCita}>{formulario.horaCita} hrs</option>
-                        )}
-                      {BLOQUES_HORARIOS_40_MIN.map((bloque) => (
-                        <option key={bloque.valor} value={bloque.valor}>
-                          {bloque.etiqueta}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-              <div className="form-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={guardando}
-                  onClick={cancelarEdicion}
-                >
-                  Cancelar
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={guardando}>
-                  <Icono nombre="check" size={16} />
-                  {guardando ? 'Guardando...' : 'Guardar cambios'}
-                </button>
-              </div>
-            </form>
+            </section>
           )}
-        </section>
+        </>
       )}
     </div>
   );
