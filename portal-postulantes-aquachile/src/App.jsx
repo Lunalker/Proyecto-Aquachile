@@ -9,6 +9,27 @@ import './App.css';
 const LIMITE_BYTES = 5 * 1024 * 1024;
 const EXTENSIONES_VALIDAS = /\.(pdf|doc|docx)$/i;
 
+const BLOQUES_HORARIOS_40_MIN = (() => {
+  const bloques = [];
+  const inicioJornadaMin = 10 * 60; // 10:00
+  const finJornadaMin = 19 * 60;    // 19:00
+  const duracion = 40;
+
+  for (let min = inicioJornadaMin; min + duracion <= finJornadaMin; min += duracion) {
+    const hIni = String(Math.floor(min / 60)).padStart(2, '0');
+    const mIni = String(min % 60).padStart(2, '0');
+    const fin = min + duracion;
+    const hFin = String(Math.floor(fin / 60)).padStart(2, '0');
+    const mFin = String(fin % 60).padStart(2, '0');
+
+    bloques.push({
+      valor: `${hIni}:${mIni}`,
+      etiqueta: `${hIni}:${mIni} - ${hFin}:${mFin} hrs`,
+    });
+  }
+  return bloques;
+})();
+
 export default function App() {
   const [ofertas, setOfertas] = useState([]);
   const [cargandoOfertas, setCargandoOfertas] = useState(true);
@@ -27,6 +48,8 @@ export default function App() {
   const [telefono, setTelefono] = useState('');
   const [ubicacion, setUbicacion] = useState('');
   const [unidad, setUnidad] = useState('');
+  const [fechaCita, setFechaCita] = useState('');
+  const [horaCita, setHoraCita] = useState('');
   const [archivo, setArchivo] = useState(null);
 
   const [enviando, setEnviando] = useState(false);
@@ -102,10 +125,10 @@ export default function App() {
       if (modalidadFiltro !== 'TODAS' && o.modalidad !== modalidadFiltro) return false;
       if (!q) return true;
       return (
-          (o.cargo || '').toLowerCase().includes(q) ||
-          (o.categoria || '').toLowerCase().includes(q) ||
-          (o.ubicacion || '').toLowerCase().includes(q) ||
-          (o.descripcion || '').toLowerCase().includes(q)
+        (o.cargo || '').toLowerCase().includes(q) ||
+        (o.categoria || '').toLowerCase().includes(q) ||
+        (o.ubicacion || '').toLowerCase().includes(q) ||
+        (o.descripcion || '').toLowerCase().includes(q)
       );
     });
   }, [ofertas, busqueda, categoriaFiltro, modalidadFiltro]);
@@ -156,6 +179,8 @@ export default function App() {
         telefono,
         ubicacion,
         unidad,
+        fechaCita,
+        horaCita,
         archivo,
       });
       setConfirmacion(resultado);
@@ -164,6 +189,8 @@ export default function App() {
       setTelefono('');
       setUbicacion('');
       setUnidad('');
+      setFechaCita('');
+      setHoraCita('');
       setArchivo(null);
       e.target.reset();
     } catch (err) {
@@ -192,9 +219,9 @@ export default function App() {
   }
 
   return (
-      <div style={{ maxWidth: '1160px', margin: '0 auto', padding: '1.5rem 1rem 3rem', fontFamily: 'system-ui, -apple-system, sans-serif', color: '#0f172a' }}>
-        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', paddingBottom: '1.25rem', borderBottom: '1px solid #e2e8f0', marginBottom: '1.5rem' }}>
-          <div>
+    <div style={{ maxWidth: '1160px', margin: '0 auto', padding: '1.5rem 1rem 3rem', fontFamily: 'system-ui, -apple-system, sans-serif', color: '#0f172a' }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', paddingBottom: '1.25rem', borderBottom: '1px solid #e2e8f0', marginBottom: '1.5rem' }}>
+        <div>
           <span style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', color: '#0f766e', textTransform: 'uppercase' }}>
             Portal de Postulantes · AquaChile
           </span>
@@ -501,9 +528,162 @@ export default function App() {
                       </form>
                     </>
                 )}
-              </section>
-            </div>
-        )}
-      </div>
+
+                {confirmacion && (
+                  <div role="status" style={{ padding: '0.9rem', borderRadius: '8px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', marginBottom: '0.85rem', fontSize: '0.9rem' }}>
+                    <strong>¡Postulación registrada correctamente!</strong>
+                    <div>Postulación #{confirmacion.id} · Cargo: {confirmacion.ofertaCargo}</div>
+                    <div>Contenedor CV asignado: <code>{confirmacion.contenedorUuid}</code></div>
+                  </div>
+                )}
+
+                <form onSubmit={manejarPostulacion} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <label htmlFor="postulante-nombre" style={{ fontSize: '0.85rem', fontWeight: 600 }}>Nombre completo *</label>
+                    <input
+                      id="postulante-nombre"
+                      type="text"
+                      required
+                      minLength={3}
+                      value={nombre}
+                      onChange={e => setNombre(e.target.value)}
+                      placeholder="Ej: Sofía Valenzuela Soto"
+                      disabled={enviando}
+                      style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <label htmlFor="postulante-correo" style={{ fontSize: '0.85rem', fontWeight: 600 }}>Correo electrónico *</label>
+                    <input
+                      id="postulante-correo"
+                      type="email"
+                      required
+                      value={correo}
+                      onChange={e => setCorreo(e.target.value)}
+                      placeholder="ejemplo@correo.cl"
+                      disabled={enviando}
+                      style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <label htmlFor="postulante-telefono" style={{ fontSize: '0.85rem', fontWeight: 600 }}>Teléfono de contacto *</label>
+                    <input
+                      id="postulante-telefono"
+                      type="tel"
+                      required
+                      minLength={6}
+                      value={telefono}
+                      onChange={e => setTelefono(e.target.value)}
+                      placeholder="+56 9 1234 5678"
+                      disabled={enviando}
+                      style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      <label htmlFor="postulante-ubicacion" style={{ fontSize: '0.85rem', fontWeight: 600 }}>Comuna / Ciudad</label>
+                      <input
+                        id="postulante-ubicacion"
+                        type="text"
+                        value={ubicacion}
+                        onChange={e => setUbicacion(e.target.value)}
+                        placeholder="Ej: Puerto Montt"
+                        disabled={enviando}
+                        style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      <label htmlFor="postulante-unidad" style={{ fontSize: '0.85rem', fontWeight: 600 }}>Área de interés</label>
+                      <input
+                        id="postulante-unidad"
+                        type="text"
+                        value={unidad}
+                        onChange={e => setUnidad(e.target.value)}
+                        placeholder="Ej: Operaciones"
+                        disabled={enviando}
+                        style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Agendamiento opcional de entrevista */}
+                  <div style={{ padding: '0.85rem', borderRadius: '10px', background: '#f0fdfa', border: '1px solid #99f6e4' }}>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f766e', marginBottom: '0.5rem' }}>
+                      Preferencia de entrevista (40 min · 10:00 a 19:00 hrs)
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                        <label htmlFor="postulante-fecha-cita" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Fecha preferida</label>
+                        <input
+                          id="postulante-fecha-cita"
+                          type="date"
+                          value={fechaCita}
+                          min={new Date().toISOString().split('T')[0]}
+                          onChange={e => setFechaCita(e.target.value)}
+                          disabled={enviando}
+                          style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff' }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                        <label htmlFor="postulante-hora-cita" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Bloque horario</label>
+                        <select
+                          id="postulante-hora-cita"
+                          value={horaCita}
+                          onChange={e => setHoraCita(e.target.value)}
+                          disabled={enviando}
+                          style={{ padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff' }}
+                        >
+                          <option value="">Selecciona horario...</option>
+                          {BLOQUES_HORARIOS_40_MIN.map(b => (
+                            <option key={b.valor} value={b.valor}>
+                              {b.etiqueta}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <label htmlFor="postulante-cv" style={{ fontSize: '0.85rem', fontWeight: 600 }}>Currículum Vitae (PDF, DOC o DOCX, máx. 5 MB) *</label>
+                    <input
+                      id="postulante-cv"
+                      type="file"
+                      required
+                      accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      onChange={manejarArchivo}
+                      disabled={enviando}
+                    />
+                    <small style={{ color: '#475569' }}>
+                      {archivo ? `Archivo seleccionado: ${archivo.name} (${(archivo.size / 1024 / 1024).toFixed(2)} MB)` : 'Se valida la firma binaria real del documento en el servidor.'}
+                    </small>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={enviando || !archivo}
+                    style={{
+                      padding: '0.75rem 1rem',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: enviando || !archivo ? '#94a3b8' : '#0f766e',
+                      color: '#ffffff',
+                      fontWeight: 700,
+                      fontSize: '0.95rem',
+                      cursor: enviando || !archivo ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {enviando ? 'Enviando postulación y CV...' : `Postular a ${ofertaSeleccionada.cargo}`}
+                  </button>
+                </form>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
   );
 }

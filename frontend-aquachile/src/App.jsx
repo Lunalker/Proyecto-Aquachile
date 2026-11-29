@@ -100,6 +100,7 @@ function EntornoPrivado() {
         </div>
         <div className="topbar-right">
           <span className="environment-pill"><span className="status-dot"/>MVP académico</span>
+          {analista && <MenuNotificaciones />}
           <div className="topbar-user"><span className="topbar-avatar">{usuario?.usuario?.charAt(0).toUpperCase() || 'U'}</span><span><strong>{usuario?.usuario}</strong><small>{analista ? 'Analista' : 'Evaluador'}</small></span></div>
         </div>
       </header>
