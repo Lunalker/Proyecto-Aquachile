@@ -29,12 +29,12 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Cliente HTTP resiliente multi-proveedor (Google Gemini / Groq / OpenAI-compatible)
  * con autodescubrimiento de modelos activos (/models), Structured Outputs (JSON Schema estricto),
- * backoff con Retry-After y fallback automático entre modelos y proveedores.
+ * control de latencia (reasoning_effort: low) y fallback automático.
  */
 @Service
 public class GroqApiClientService {
 
-    private static final long MAX_ESPERA_RETRY_AFTER_MS = 15_000L;
+    private static final long MAX_ESPERA_RETRY_AFTER_MS = 10_000L;
 
     @Value("${groq.api.key:}")
     private String apiKey;
@@ -42,7 +42,7 @@ public class GroqApiClientService {
     @Value("${groq.api.url:https://generativelanguage.googleapis.com/v1beta/openai/chat/completions}")
     private String apiUrl;
 
-    @Value("${groq.api.model:gemini-3-flash-preview,gemini-2.5-flash-lite}")
+    @Value("${groq.api.model:gemini-3-flash-preview,gemini-2.5-flash-lite,gemini-3.1-flash-lite-preview}")
     private String apiModel;
 
     @Value("${groq.fallback.key:}")
@@ -57,7 +57,7 @@ public class GroqApiClientService {
     @Value("${aquachile.ia.groq.max-completion-tokens:6144}")
     private int maxCompletionTokens;
 
-    @Value("${aquachile.ia.groq.max-reintentos:2}")
+    @Value("${aquachile.ia.groq.max-reintentos:1}")
     private int maxReintentosPorProveedor;
 
     private final RestClient restClient;
@@ -68,17 +68,18 @@ public class GroqApiClientService {
     private record ProveedorConfig(String url, String key, String model) {}
 
     public GroqApiClientService(ObjectMapper objectMapper) {
-        this(objectMapper, 10_000, 60_000);
+        this(objectMapper, 8_000, 25_000);
     }
 
     @Autowired
     public GroqApiClientService(
             ObjectMapper objectMapper,
-            @Value("${aquachile.ia.groq.connect-timeout-ms:10000}") int connectTimeoutMs,
+            @Value("${aquachile.ia.groq.connect-timeout-ms:8000}") int connectTimeoutMs,
             @Value("${aquachile.ia.groq.read-timeout-ms:60000}") int readTimeoutMs) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofMillis(Math.max(1_000, connectTimeoutMs)));
-        factory.setReadTimeout(Duration.ofMillis(Math.max(5_000, readTimeoutMs)));
+        factory.setConnectTimeout(Duration.ofMillis(Math.max(1_000, Math.min(connectTimeoutMs, 10_000))));
+        // Máximo 25s por intento individual para poder saltar a respaldo antes de que corte el navegador
+        factory.setReadTimeout(Duration.ofMillis(Math.max(10_000, Math.min(readTimeoutMs, 25_000))));
         this.restClient = RestClient.builder().requestFactory(factory).build();
         this.objectMapper = objectMapper;
     }
@@ -231,7 +232,7 @@ public class GroqApiClientService {
             candidatos.sort(Comparator.comparingInt(this::prioridadModelo).thenComparing(Comparator.reverseOrder()));
             if (!candidatos.isEmpty()) {
                 modelosDescubiertosPorHost.put(host, List.copyOf(candidatos));
-                System.out.println("[IA DISCOVERY] Modelos habilitados en " + host + ": " + candidatos);
+                System.out.println("[IA DISCOVERY] Modelos activos en " + host + ": " + candidatos);
             }
         } catch (Exception e) {
             System.err.println("[IA DISCOVERY] No se pudo consultar /models en " + host + ": " + e.getMessage());
@@ -247,7 +248,7 @@ public class GroqApiClientService {
         String[] excluidos = {
                 "embedding", "imagen", "veo", "tts", "audio", "aqa", "lyria",
                 "robotics", "computer-use", "deep-research", "learnlm", "gemma",
-                "vision", "whisper", "guard"
+                "vision", "whisper", "guard", "gemini-1.", "gemini-2.0", "flash-latest", "pro-latest"
         };
         for (String ex : excluidos) {
             if (lower.contains(ex)) {
@@ -259,11 +260,11 @@ public class GroqApiClientService {
 
     private int prioridadModelo(String id) {
         String lower = id.toLowerCase(Locale.ROOT);
-        if (lower.contains("flash") && (lower.contains("3.") || lower.contains("-3-"))) return 1;
+        if (lower.contains("3.1-flash-lite") || lower.contains("3-flash")) return 1;
         if (lower.contains("flash-lite")) return 2;
-        if (lower.contains("flash")) return 3;
-        if (lower.contains("pro")) return 4;
-        return 5;
+        if (lower.contains("flash") && !lower.contains("2.5-flash-preview")) return 3;
+        if (lower.contains("pro")) return 5;
+        return 4;
     }
 
     private String enviarConFallbackYReintentos(
@@ -284,7 +285,7 @@ public class GroqApiClientService {
                     "El servicio de IA no está configurado (falta GEMINI_API_KEY o GROQ_API_KEY en .env).");
         }
 
-        int reintentosMax = Math.max(0, maxReintentosPorProveedor);
+        int reintentosMax = Math.max(0, Math.min(maxReintentosPorProveedor, 1));
         ResponseStatusException ultimoError = null;
 
         for (int pIdx = 0; pIdx < proveedores.size(); pIdx++) {
@@ -292,11 +293,16 @@ public class GroqApiClientService {
             boolean haySiguienteProveedor = pIdx < proveedores.size() - 1;
 
             for (int intento = 0; intento <= reintentosMax; intento++) {
+                long inicioMs = System.currentTimeMillis();
+                System.out.println("[IA CALL] Intentando modelo '" + proveedor.model() + "' en " + extraerHost(proveedor.url()) + "...");
                 try {
                     String resultado = ejecutarLlamadaUnica(proveedor, systemPrompt, userPrompt, responseFormat, maxTokens);
+                    long duracionMs = System.currentTimeMillis() - inicioMs;
+                    System.out.println("[IA CALL] OK con '" + proveedor.model() + "' en " + duracionMs + " ms.");
                     this.ultimoModeloEfectivo = proveedor.model();
                     return resultado;
                 } catch (ModeloNoDisponibleException notFoundEx) {
+                    System.err.println("[IA CALL] Saltando '" + proveedor.model() + "' (" + notFoundEx.getMessage() + ")");
                     ultimoError = new ResponseStatusException(HttpStatus.BAD_GATEWAY, notFoundEx.getMessage());
                     break;
                 } catch (LimiteCuotaException rateEx) {
@@ -310,6 +316,8 @@ public class GroqApiClientService {
                     }
                     dormir(rateEx.esperaSugeridaMs);
                 } catch (ResponseStatusException ex) {
+                    long duracionMs = System.currentTimeMillis() - inicioMs;
+                    System.err.println("[IA CALL] Fallo en '" + proveedor.model() + "' tras " + duracionMs + " ms: " + ex.getReason());
                     ultimoError = ex;
                     int code = ex.getStatusCode().value();
                     boolean esRecuperable = (code == 429 || code == 502 || code == 503 || code == 504);
@@ -322,7 +330,7 @@ public class GroqApiClientService {
                     if (intento >= reintentosMax) {
                         throw ex;
                     }
-                    dormir(2000L * (intento + 1));
+                    dormir(1500L);
                 }
             }
         }
@@ -339,12 +347,16 @@ public class GroqApiClientService {
             int maxTokens) {
 
         boolean esGoogle = proveedor.url().contains("googleapis.com");
+        String modelLower = proveedor.model().toLowerCase(Locale.ROOT);
 
         Map<String, Object> requestBody = new LinkedHashMap<>();
         requestBody.put("model", proveedor.model());
         requestBody.put("temperature", 0.1);
         if (esGoogle) {
             requestBody.put("max_tokens", maxTokens);
+            if (modelLower.contains("2.5") || modelLower.contains("3") || modelLower.contains("thinking")) {
+                requestBody.put("reasoning_effort", "low");
+            }
         } else {
             requestBody.put("max_completion_tokens", maxTokens);
         }
@@ -388,23 +400,16 @@ public class GroqApiClientService {
             throw e;
         } catch (HttpClientErrorException.BadRequest e) {
             String detalle = extraerMensajeErrorProveedor(e.getResponseBodyAsString());
-            System.err.println("[IA WARN] HTTP 400 en " + extraerHost(proveedor.url())
-                    + " (modelo: " + proveedor.model() + ") -> " + detalle);
             throw new ModeloNoDisponibleException(
-                    "El modelo '" + proveedor.model() + "' no soportó el formato estructurado en " + extraerHost(proveedor.url()) + ": " + detalle
+                    "HTTP 400 en '" + proveedor.model() + "': " + detalle
             );
         } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden e) {
             String detalle = extraerMensajeErrorProveedor(e.getResponseBodyAsString());
-            System.err.println("[IA ERROR] HTTP " + e.getStatusCode().value() + " en " + extraerHost(proveedor.url())
-                    + " (modelo: " + proveedor.model() + ") -> " + detalle);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Credenciales o permisos rechazados por " + extraerHost(proveedor.url()) + " (HTTP " + e.getStatusCode().value() + "): " + detalle);
         } catch (HttpClientErrorException.NotFound e) {
-            String detalle = extraerMensajeErrorProveedor(e.getResponseBodyAsString());
-            System.err.println("[IA WARN] Modelo no disponible (HTTP 404) en " + extraerHost(proveedor.url())
-                    + " (modelo: " + proveedor.model() + ") -> " + detalle);
             throw new ModeloNoDisponibleException(
-                    "El modelo de IA configurado ('" + proveedor.model() + "') no está disponible en " + extraerHost(proveedor.url()) + "."
+                    "HTTP 404: '" + proveedor.model() + "' no disponible en " + extraerHost(proveedor.url())
             );
         } catch (HttpClientErrorException.TooManyRequests e) {
             long esperaMs = calcularEsperaRetryAfter(e.getResponseHeaders());
@@ -480,7 +485,7 @@ public class GroqApiClientService {
                 }
             }
         }
-        return 4000L;
+        return 3000L;
     }
 
     private void dormir(long ms) {

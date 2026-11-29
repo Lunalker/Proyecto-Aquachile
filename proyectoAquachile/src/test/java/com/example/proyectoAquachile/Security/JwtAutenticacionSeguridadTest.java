@@ -8,8 +8,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -95,11 +95,13 @@ class JwtAutenticacionSeguridadTest {
                 .andExpect(status().isOk())
                 .andReturn();
 
-        String setCookie = res.getResponse().getHeader(HttpHeaders.SET_COOKIE);
-        assertThat(setCookie).contains("AQUACHILE_ACCESS=");
-        assertThat(setCookie).contains("HttpOnly");
-        assertThat(setCookie).contains("SameSite=Lax");
-        assertThat(setCookie).contains("Path=/api");
+        List<String> setCookies = res.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        assertThat(setCookies).anySatisfy(cookieHeader -> {
+            assertThat(cookieHeader).contains("AQUACHILE_ACCESS=");
+            assertThat(cookieHeader).contains("HttpOnly");
+            assertThat(cookieHeader).contains("SameSite=Lax");
+            assertThat(cookieHeader).contains("Path=/api");
+        });
 
         Cookie accessCookie = res.getResponse().getCookie("AQUACHILE_ACCESS");
         assertThat(accessCookie).isNotNull();
@@ -135,10 +137,12 @@ class JwtAutenticacionSeguridadTest {
     }
 
     @Test
-    void rechazaPostSinTokenCsrf() throws Exception {
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"usuario\":\"analista.jwt\",\"clave\":\"ClaveSegura123\"}"))
+    void rechazaPostProtegidoSinTokenCsrf() throws Exception {
+        Cookie accessCookie = autenticarYObtenerCookie("analista.jwt", "ClaveSegura123");
+
+        // Endpoint protegido por CSRF debe rechazar con 403 cuando falta X-CSRF-TOKEN
+        mockMvc.perform(post("/api/auth/logout")
+                        .cookie(accessCookie))
                 .andExpect(status().isForbidden());
     }
 
@@ -193,9 +197,11 @@ class JwtAutenticacionSeguridadTest {
                 .andExpect(status().isOk())
                 .andReturn();
 
-        String setCookieLogout = logoutRes.getResponse().getHeader(HttpHeaders.SET_COOKIE);
-        assertThat(setCookieLogout).contains("AQUACHILE_ACCESS=");
-        assertThat(setCookieLogout).contains("Max-Age=0");
+        List<String> setCookiesLogout = logoutRes.getResponse().getHeaders(HttpHeaders.SET_COOKIE);
+        assertThat(setCookiesLogout).anySatisfy(cookieHeader -> {
+            assertThat(cookieHeader).contains("AQUACHILE_ACCESS=");
+            assertThat(cookieHeader).contains("Max-Age=0");
+        });
 
         // Reutilizar el token antiguo debe fallar con 401 porque tokenVersion cambió
         mockMvc.perform(get("/api/auth/me").cookie(accessCookie))

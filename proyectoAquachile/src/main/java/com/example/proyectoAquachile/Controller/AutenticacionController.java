@@ -1,14 +1,25 @@
 package com.example.proyectoAquachile.Controller;
 
+import com.example.proyectoAquachile.Config.OpenApiConfig;
 import com.example.proyectoAquachile.Model.Usuario;
 import com.example.proyectoAquachile.Repository.UsuarioRepository;
 import com.example.proyectoAquachile.Security.JwtService;
 import com.example.proyectoAquachile.Service.EmailService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -30,6 +41,7 @@ import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/auth")
+@Tag(name = "1. Autenticación", description = "Gestión de sesión JWT mediante cookie HttpOnly, protección CSRF y verificación de cuentas.")
 public class AutenticacionController {
 
     private static final List<String> ROLES_INTERNOS = List.of("ANALISTA", "EVALUADOR");
@@ -57,16 +69,41 @@ public class AutenticacionController {
         this.inviteCode = inviteCode == null ? "" : inviteCode.trim();
     }
 
+    @Operation(
+            summary = "Obtener token CSRF",
+            description = "Genera y entrega el token anti-CSRF en el cuerpo JSON y en la cookie `XSRF-TOKEN`. Debe enviarse como encabezado `X-CSRF-TOKEN` en las peticiones de escritura protegidas."
+    )
+    @ApiResponse(responseCode = "200", description = "Token CSRF emitido correctamente",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = "{\"token\": \"a1b2c3d4-e5f6-7890-abcd-ef1234567890\"}")))
     @GetMapping("/csrf")
     public Map<String, String> tokenCsrf(HttpServletRequest request) {
         CsrfToken token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
         return Map.of("token", token != null ? token.getToken() : "");
     }
 
+    @Operation(
+            summary = "Iniciar sesión con JWT en cookie HttpOnly",
+            description = "Autentica al usuario interno (por username o correo) y emite un JWT firmado con HS256 en la cookie HttpOnly `AQUACHILE_ACCESS` (`Path=/api`). Endpoint público exento de CSRF."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Autenticación exitosa; cookie AQUACHILE_ACCESS establecida en Set-Cookie",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            examples = @ExampleObject(value = "{\"usuario\": \"analista.demo\", \"rol\": \"ANALISTA\"}"))),
+            @ApiResponse(responseCode = "401", description = "Credenciales inválidas o cuenta no verificada",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            examples = @ExampleObject(value = "{\"error\": \"Usuario o contraseña incorrectos\"}")))
+    })
     @PostMapping("/login")
     public ResponseEntity<?> iniciarSesion(
-            @RequestBody(required = false) Map<String, String> body,
+            @RequestBody(
+                    description = "Credenciales de acceso del usuario interno",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            examples = @ExampleObject(value = "{\"usuario\": \"analista.demo\", \"clave\": \"ClaveDemo2026\"}")))
+            @org.springframework.web.bind.annotation.RequestBody(required = false) Map<String, String> body,
+            @Parameter(description = "Nombre de usuario alternativo por query param", required = false)
             @RequestParam(value = "usuario", required = false) String usuarioParam,
+            @Parameter(description = "Contraseña alternativa por query param", required = false)
             @RequestParam(value = "clave", required = false) String claveParam,
             HttpServletResponse response) {
 
@@ -112,11 +149,37 @@ public class AutenticacionController {
         }
     }
 
+    @Operation(
+            summary = "Consultar sesión activa actual",
+            description = "Valida la cookie HttpOnly `AQUACHILE_ACCESS` (incluyendo firma HS256, expiración y `tokenVersion`) y retorna el usuario y rol autenticado.",
+            security = @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT)
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Sesión vigente",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            examples = @ExampleObject(value = "{\"usuario\": \"analista.demo\", \"rol\": \"ANALISTA\"}"))),
+            @ApiResponse(responseCode = "401", description = "Sin sesión activa o token JWT expirado/revocado")
+    })
     @GetMapping("/me")
     public Map<String, String> sesionActual(Authentication authentication) {
         return datosUsuario(authentication);
     }
 
+    @Operation(
+            summary = "Cerrar sesión e invalidar JWT",
+            description = "Incrementa `tokenVersion` en la base de datos para revocar el JWT actual y expira la cookie `AQUACHILE_ACCESS`. Requiere cookie JWT y encabezado `X-CSRF-TOKEN`.",
+            security = {
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT),
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_CSRF_HEADER)
+            }
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Sesión cerrada y token revocado",
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            examples = @ExampleObject(value = "{\"mensaje\": \"Sesión cerrada\"}"))),
+            @ApiResponse(responseCode = "401", description = "No autenticado"),
+            @ApiResponse(responseCode = "403", description = "Token CSRF ausente o inválido")
+    })
     @PostMapping("/logout")
     public ResponseEntity<?> cerrarSesion(
             Authentication authentication,
@@ -133,12 +196,22 @@ public class AutenticacionController {
         return ResponseEntity.ok(Map.of("mensaje", "Sesión cerrada"));
     }
 
-    /**
-     * Registro público con verificación de correo.
-     * Impide la autoasignación libre de roles internos privilegiados (ANALISTA / EVALUADOR).
-     */
+    @Operation(
+            summary = "Registrar nueva cuenta con verificación por correo",
+            description = "Crea una cuenta en estado pendiente y envía un código OTP de 6 dígitos por SMTP. Bloquea la autoasignación libre de roles internos sin código de invitación."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Usuario registrado y código de verificación enviado"),
+            @ApiResponse(responseCode = "400", description = "Datos incompletos o contraseña menor a 6 caracteres"),
+            @ApiResponse(responseCode = "403", description = "Intento no autorizado de asignar rol privilegiado"),
+            @ApiResponse(responseCode = "409", description = "Correo o nombre de usuario ya registrado"),
+            @ApiResponse(responseCode = "502", description = "Error al enviar correo SMTP")
+    })
     @PostMapping("/registro")
-    public ResponseEntity<?> registrarUsuario(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> registrarUsuario(
+            @RequestBody(content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = "{\"nombreCompleto\": \"Camila Soto\", \"correo\": \"camila.soto@ejemplo.cl\", \"username\": \"camila.soto\", \"password\": \"ClaveSegura123\"}")))
+            @org.springframework.web.bind.annotation.RequestBody Map<String, String> body) {
         String nombreCompleto = body.getOrDefault("nombreCompleto", "").trim();
         String correo = body.getOrDefault("correo", "").trim().toLowerCase(Locale.ROOT);
         String username = body.getOrDefault("username", "").trim();
@@ -202,11 +275,27 @@ public class AutenticacionController {
         ));
     }
 
-    /**
-     * Mecanismo controlado exclusivo para ANALISTA: crea cuentas internas con rol asignado explícitamente.
-     */
+    @Tag(name = "9. Usuarios y administración")
+    @Operation(
+            summary = "Crear cuenta interna (Solo ANALISTA)",
+            description = "Crea directamente una cuenta interna activa con rol `ANALISTA` o `EVALUADOR`. Requiere sesión con rol `ANALISTA` y encabezado `X-CSRF-TOKEN`.",
+            security = {
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT),
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_CSRF_HEADER)
+            }
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Cuenta interna creada"),
+            @ApiResponse(responseCode = "400", description = "Campos inválidos o rol distinto de ANALISTA/EVALUADOR"),
+            @ApiResponse(responseCode = "401", description = "No autenticado"),
+            @ApiResponse(responseCode = "403", description = "Sin permisos de ANALISTA o token CSRF inválido"),
+            @ApiResponse(responseCode = "409", description = "Usuario o correo duplicado")
+    })
     @PostMapping("/cuentas-internas")
-    public ResponseEntity<?> crearCuentaInterna(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> crearCuentaInterna(
+            @RequestBody(content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = "{\"nombreCompleto\": \"Diego Morales\", \"correo\": \"diego.morales@aquachile.cl\", \"username\": \"diego.eval\", \"password\": \"ClaveDemo2026\", \"rol\": \"EVALUADOR\"}")))
+            @org.springframework.web.bind.annotation.RequestBody Map<String, String> body) {
         String nombreCompleto = body.getOrDefault("nombreCompleto", "").trim();
         String correo = body.getOrDefault("correo", "").trim().toLowerCase(Locale.ROOT);
         String username = body.getOrDefault("username", "").trim();
@@ -240,14 +329,28 @@ public class AutenticacionController {
         ));
     }
 
-    /**
-     * Mecanismo controlado exclusivo para ANALISTA: asigna o cambia el rol de una cuenta existente
-     * e invalida sus tokens anteriores.
-     */
+    @Tag(name = "9. Usuarios y administración")
+    @Operation(
+            summary = "Asignar o cambiar rol de usuario (Solo ANALISTA)",
+            description = "Actualiza el rol de una cuenta existente a `ANALISTA` o `EVALUADOR` e incrementa `tokenVersion` para invalidar sus tokens previos.",
+            security = {
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT),
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_CSRF_HEADER)
+            }
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Rol actualizado correctamente"),
+            @ApiResponse(responseCode = "400", description = "Rol inválido"),
+            @ApiResponse(responseCode = "401", description = "No autenticado"),
+            @ApiResponse(responseCode = "403", description = "Sin permisos de ANALISTA o CSRF inválido"),
+            @ApiResponse(responseCode = "404", description = "Usuario no encontrado")
+    })
     @PutMapping("/usuarios/{id}/rol")
     public ResponseEntity<?> asignarRolUsuario(
-            @PathVariable Long id,
-            @RequestBody Map<String, String> body) {
+            @Parameter(description = "ID del usuario", example = "2") @PathVariable Long id,
+            @RequestBody(content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = "{\"rol\": \"EVALUADOR\"}")))
+            @org.springframework.web.bind.annotation.RequestBody Map<String, String> body) {
 
         String nuevoRol = body.getOrDefault("rol", "").trim().toUpperCase(Locale.ROOT);
         if (!ROLES_INTERNOS.contains(nuevoRol)) {
@@ -271,8 +374,20 @@ public class AutenticacionController {
         ));
     }
 
+    @Operation(
+            summary = "Verificar cuenta con código OTP de 6 dígitos",
+            description = "Valida el código de verificación enviado al correo electrónico y activa la cuenta."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Cuenta activada correctamente"),
+            @ApiResponse(responseCode = "400", description = "Código incorrecto o expirado"),
+            @ApiResponse(responseCode = "404", description = "Correo sin registro pendiente")
+    })
     @PostMapping("/verificar-codigo")
-    public ResponseEntity<?> verificarCodigo(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> verificarCodigo(
+            @RequestBody(content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = "{\"correo\": \"camila.soto@ejemplo.cl\", \"codigo\": \"482910\"}")))
+            @org.springframework.web.bind.annotation.RequestBody Map<String, String> body) {
         String correo = body.getOrDefault("correo", "").trim().toLowerCase(Locale.ROOT);
         String codigo = body.getOrDefault("codigo", "").trim();
 
@@ -309,8 +424,20 @@ public class AutenticacionController {
         ));
     }
 
+    @Operation(
+            summary = "Reenviar código de verificación",
+            description = "Genera y envía un nuevo código OTP de 6 dígitos para cuentas pendientes de verificación."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Nuevo código enviado"),
+            @ApiResponse(responseCode = "400", description = "No existe verificación pendiente"),
+            @ApiResponse(responseCode = "502", description = "Fallo al enviar correo SMTP")
+    })
     @PostMapping("/reenviar-codigo")
-    public ResponseEntity<?> reenviarCodigo(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> reenviarCodigo(
+            @RequestBody(content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = "{\"correo\": \"camila.soto@ejemplo.cl\"}")))
+            @org.springframework.web.bind.annotation.RequestBody Map<String, String> body) {
         String correo = body.getOrDefault("correo", "").trim().toLowerCase(Locale.ROOT);
         Optional<Usuario> optUsuario = usuarioRepository.findByCorreo(correo);
 

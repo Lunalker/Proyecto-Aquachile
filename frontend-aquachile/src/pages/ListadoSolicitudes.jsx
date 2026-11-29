@@ -287,44 +287,59 @@ export default function ListadoSolicitudes() {
                 </tr>
               </thead>
               <tbody>
-                {filtradas.map((s) => (
-                  <tr key={s.id}>
-                    <td className="table-id">#{s.id}</td>
-                    <td>
-                      <div className="table-primary">{s.candidato?.nombre || 'Sin asignar'}</div>
-                    </td>
-                    <td>
-                      <div className="table-primary">{s.cargo || 'Sin cargo'}</div>
-                      <div className="table-secondary">{s.familiaCargo || 'Sin familia'}</div>
-                    </td>
-                    <td>{s.profesionalResponsable || 'Sin responsable'}</td>
-                    <td>{String(s.fechaSolicitud ?? '').slice(0, 10) || 'Sin fecha'}</td>
-                    <td>
-                      <EstadoBadge estado={s.estado} />
-                    </td>
-                    <td>
-                      <div className="table-actions">
-                        {evaluador ? (
-                          <Link className="btn btn-primary btn-small" to={`/evaluar/${s.id}`}>
-                            Gestionar
-                            <Icono nombre="flecha" size={14} />
-                          </Link>
-                        ) : (
-                          <span className="table-readonly">Solo consulta</span>
-                        )}
-                        {s.candidato?.id && (
-                          <Link
-                            className="btn btn-secondary btn-small"
-                            to={`/documentos/${s.candidato.id}`}
-                            state={{ nombre: s.candidato.nombre }}
-                          >
-                            Ver CV
-                          </Link>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {filtradas.map((s) => {
+                  const finalizada = normalizar(s.estado) === 'finalizada';
+                  return (
+                    <tr key={s.id}>
+                      <td className="table-id">#{s.id}</td>
+                      <td>
+                        <div className="table-primary">{s.candidato?.nombre || 'Sin asignar'}</div>
+                      </td>
+                      <td>
+                        <div className="table-primary">{s.cargo || 'Sin cargo'}</div>
+                        <div className="table-secondary">{s.familiaCargo || 'Sin familia'}</div>
+                      </td>
+                      <td>{s.profesionalResponsable || 'Sin responsable'}</td>
+                      <td>{String(s.fechaSolicitud ?? '').slice(0, 10) || 'Sin fecha'}</td>
+                      <td>
+                        <EstadoBadge estado={s.estado} />
+                      </td>
+                      <td>
+                        <div className="table-actions">
+                          {evaluador ? (
+                            finalizada ? (
+                              <span className="table-readonly">Evaluada</span>
+                            ) : (
+                              <Link className="btn btn-primary btn-small" to={`/evaluar/${s.id}`}>
+                                Gestionar
+                                <Icono nombre="flecha" size={14} />
+                              </Link>
+                            )
+                          ) : (
+                            <span className="table-readonly">Solo consulta</span>
+                          )}
+                          {s.candidato?.id && (
+                            <>
+                              <Link
+                                className="btn btn-secondary btn-small"
+                                to={`/candidatos/${s.candidato.id}`}
+                              >
+                                Ver ficha
+                              </Link>
+                              <Link
+                                className="btn btn-secondary btn-small"
+                                to={`/documentos/${s.candidato.id}`}
+                                state={{ nombre: s.candidato.nombre }}
+                              >
+                                Ver CV
+                              </Link>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

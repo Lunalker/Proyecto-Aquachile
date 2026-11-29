@@ -1,7 +1,15 @@
 package com.example.proyectoAquachile.Controller;
 
+import com.example.proyectoAquachile.Config.OpenApiConfig;
 import com.example.proyectoAquachile.Model.RequisitoCargo;
 import com.example.proyectoAquachile.Repository.RequisitoCargoRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +27,7 @@ import java.util.stream.Collectors;
  */
 @RestController
 @RequestMapping("/api/requisitos-cargo")
+@Tag(name = "8. Análisis de CV mediante IA", description = "Configuración de criterios y requisitos por cargo utilizados por el motor de análisis de CV con IA.")
 public class RequisitoCargoController {
 
     private final RequisitoCargoRepository requisitos;
@@ -27,30 +36,66 @@ public class RequisitoCargoController {
         this.requisitos = requisitos;
     }
 
+    @Schema(name = "CrearRequisitoRequest", description = "Criterio profesional a evaluar en los CVs de un cargo.")
     public record CrearRequisitoRequest(
+            @Schema(description = "Nombre exacto del cargo.", example = "Jefe de Centro de Cultivo", requiredMode = Schema.RequiredMode.REQUIRED)
             String cargo,
+            @Schema(description = "Familia funcional del cargo.", example = "Operaciones Mar")
             String familiaCargo,
+            @Schema(description = "Categoría del criterio.", example = "EXPERIENCIA", allowableValues = {"EXPERIENCIA", "FORMACION", "CERTIFICACION", "COMPETENCIA_TECNICA"})
             String categoria,
+            @Schema(description = "Título corto del requisito.", example = "Experiencia en centros de cultivo de salmónidos", requiredMode = Schema.RequiredMode.REQUIRED)
             String nombreRequisito,
+            @Schema(description = "Detalle esperado en la evidencia del CV.", example = "Acreditar al menos 24 meses en gestión operativa de centros de engorda.")
             String descripcion,
+            @Schema(description = "Meses mínimos de experiencia requeridos (solo si aplica).", example = "24", nullable = true)
             Integer experienciaMinimaMeses,
+            @Schema(description = "Indica si el requisito es obligatorio.", example = "true")
             Boolean obligatorio
     ) {}
 
+    @Schema(name = "PlantillaCargoRequest", description = "Solicitud para autogenerar criterios base según el tipo de cargo.")
     public record PlantillaCargoRequest(
+            @Schema(description = "Nombre del cargo para el cual se cargará la plantilla base.", example = "Operador de Sala de Control", requiredMode = Schema.RequiredMode.REQUIRED)
             String cargo,
+            @Schema(description = "Familia funcional del cargo.", example = "Procesos y Planta")
             String familiaCargo
     ) {}
 
+    @Operation(
+            summary = "Listar requisitos activos por cargo",
+            description = "Lista los criterios activos configurados para contraste con IA. Si se especifica el parámetro `cargo`, filtra por coincidencia exacta sin distinguir mayúsculas.",
+            security = @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT)
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Listado de requisitos activos"),
+            @ApiResponse(responseCode = "401", description = "No autenticado")
+    })
     @GetMapping
     @Transactional(readOnly = true)
-    public List<RequisitoCargo> listar(@RequestParam(name = "cargo", required = false) String cargo) {
+    public List<RequisitoCargo> listar(
+            @Parameter(description = "Filtro opcional por nombre de cargo", example = "Jefe de Centro de Cultivo")
+            @RequestParam(name = "cargo", required = false) String cargo) {
         if (cargo != null && !cargo.isBlank()) {
             return requisitos.findByCargoIgnoreCaseAndActivoTrueOrderByIdAsc(cargo.trim());
         }
         return requisitos.findByActivoTrueOrderByCargoAscIdAsc();
     }
 
+    @Operation(
+            summary = "Crear requisito de evaluación para un cargo (Solo ANALISTA)",
+            description = "Registra un nuevo criterio profesional que el motor de IA utilizará al construir la matriz de cumplimiento del cargo.",
+            security = {
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT),
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_CSRF_HEADER)
+            }
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Requisito creado"),
+            @ApiResponse(responseCode = "400", description = "Cargo o nombre del requisito vacíos"),
+            @ApiResponse(responseCode = "401", description = "No autenticado"),
+            @ApiResponse(responseCode = "403", description = "Requiere rol ANALISTA y token CSRF válido")
+    })
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
@@ -77,6 +122,20 @@ public class RequisitoCargoController {
         return requisitos.save(entidad);
     }
 
+    @Operation(
+            summary = "Cargar plantilla base de requisitos para un cargo (Solo ANALISTA)",
+            description = "Genera automáticamente un conjunto estándar de requisitos (experiencia, formación, certificación y competencias) sin duplicar criterios ya existentes.",
+            security = {
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT),
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_CSRF_HEADER)
+            }
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Plantilla aplicada y requisitos activos retornados"),
+            @ApiResponse(responseCode = "400", description = "Cargo no especificado"),
+            @ApiResponse(responseCode = "401", description = "No autenticado"),
+            @ApiResponse(responseCode = "403", description = "Requiere rol ANALISTA y token CSRF válido")
+    })
     @PostMapping("/plantilla")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
@@ -112,10 +171,25 @@ public class RequisitoCargoController {
         return requisitos.findByCargoIgnoreCaseAndActivoTrueOrderByIdAsc(cargoLimpio);
     }
 
+    @Operation(
+            summary = "Desactivar requisito de cargo (Solo ANALISTA)",
+            description = "Realiza un borrado lógico (`activo=false`) del requisito indicado para que no sea considerado en futuros análisis de IA.",
+            security = {
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_COOKIE_JWT),
+                    @SecurityRequirement(name = OpenApiConfig.SCHEME_CSRF_HEADER)
+            }
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Requisito desactivado"),
+            @ApiResponse(responseCode = "401", description = "No autenticado"),
+            @ApiResponse(responseCode = "403", description = "Requiere rol ANALISTA y token CSRF válido"),
+            @ApiResponse(responseCode = "404", description = "Requisito no encontrado")
+    })
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
-    public void desactivar(@PathVariable Long id) {
+    public void desactivar(
+            @Parameter(description = "ID del requisito a desactivar", example = "1") @PathVariable Long id) {
         RequisitoCargo entidad = requisitos.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Requisito no encontrado."));
         entidad.setActivo(false);

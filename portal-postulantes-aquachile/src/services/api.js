@@ -59,6 +59,11 @@ export async function listarOfertasPublicas() {
   return respuesta.data;
 }
 
+export async function obtenerDetalleOfertaPublica(ofertaId) {
+    const respuesta = await api.get(`/ofertas/publicas/${ofertaId}`);
+    return respuesta.data;
+}
+
 export async function enviarPostulacionPublica({
   ofertaId,
   nombre,
