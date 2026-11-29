@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -17,15 +18,25 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
+import java.util.Set;
 
 @Configuration
 public class SecurityConfig {
+
+    private static final Set<String> RUTAS_PUBLICAS_SIN_CSRF = Set.of(
+            "/api/auth/login",
+            "/api/auth/registro",
+            "/api/auth/verificar-codigo",
+            "/api/auth/reenviar-codigo",
+            "/api/postulaciones/publicas"
+    );
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -74,6 +85,7 @@ public class SecurityConfig {
 
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfRepository.setCookiePath("/");
+        csrfRepository.setHeaderName("X-CSRF-TOKEN");
 
         CsrfTokenRequestAttributeHandler csrfRequestHandler = new CsrfTokenRequestAttributeHandler();
         csrfRequestHandler.setCsrfRequestAttributeName(null);
@@ -85,13 +97,22 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(csrfRequestHandler)
-                        .ignoringRequestMatchers(
-                                "/api/auth/login",
-                                "/api/auth/registro",
-                                "/api/auth/verificar-codigo",
-                                "/api/auth/reenviar-codigo",
-                                "/api/postulaciones/publicas"
-                        ))
+                        .ignoringRequestMatchers(RUTAS_PUBLICAS_SIN_CSRF.toArray(String[]::new))
+                        .withObjectPostProcessor(new ObjectPostProcessor<CsrfFilter>() {
+                            @Override
+                            public <O extends CsrfFilter> O postProcess(O filter) {
+                                // Mantiene protección CSRF activa incluso cuando el JWT llega en cookie HttpOnly
+                                filter.setRequireCsrfProtectionMatcher(request -> {
+                                    String method = request.getMethod();
+                                    if ("GET".equals(method) || "HEAD".equals(method)
+                                            || "TRACE".equals(method) || "OPTIONS".equals(method)) {
+                                        return false;
+                                    }
+                                    return !RUTAS_PUBLICAS_SIN_CSRF.contains(request.getRequestURI());
+                                });
+                                return filter;
+                            }
+                        }))
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .bearerTokenResolver(bearerTokenResolver)
                         .jwt(jwt -> jwt
@@ -101,20 +122,31 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                        // Autenticación pública y CSRF
+                        // Autenticación pública, CSRF y documentación OpenAPI / Swagger UI
                         .requestMatchers(
                                 "/api/auth/csrf",
                                 "/api/auth/login",
                                 "/api/auth/registro",
                                 "/api/auth/verificar-codigo",
-                                "/api/auth/reenviar-codigo"
+                                "/api/auth/reenviar-codigo",
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs",
+                                "/v3/api-docs/**",
+                                "/v3/api-docs.yaml"
                         ).permitAll()
                         .requestMatchers("/api/auth/me", "/api/auth/logout").authenticated()
                         .requestMatchers("/api/auth/cuentas-internas", "/api/auth/usuarios/*/rol").hasRole("ANALISTA")
 
                         // Ofertas públicas y carga pública de postulaciones
-                        .requestMatchers(HttpMethod.GET, "/api/ofertas/publicas/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/ofertas/publicas", "/api/ofertas/publicas/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/postulaciones/publicas").permitAll()
+
+                        // Administración de ofertas laborales
+                        .requestMatchers(HttpMethod.GET, "/api/ofertas", "/api/ofertas/*").hasAnyRole("ANALISTA", "EVALUADOR")
+                        .requestMatchers(HttpMethod.POST, "/api/ofertas").hasRole("ANALISTA")
+                        .requestMatchers(HttpMethod.PUT, "/api/ofertas/*").hasRole("ANALISTA")
+                        .requestMatchers(HttpMethod.PATCH, "/api/ofertas/*/publicar", "/api/ofertas/*/despublicar").hasRole("ANALISTA")
 
                         // Reglas específicas de IA y revisión humana (por postulación y heredadas por candidato/solicitud)
                         .requestMatchers(HttpMethod.POST, "/api/postulaciones/*/analizar-ia").hasRole("ANALISTA")

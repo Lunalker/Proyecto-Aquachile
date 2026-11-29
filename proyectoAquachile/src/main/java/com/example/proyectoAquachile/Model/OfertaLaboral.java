@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class OfertaLaboral {
 
     public static final String ESTADO_PUBLICADA = "PUBLICADA";
+    public static final String ESTADO_DESPUBLICADA = "DESPUBLICADA";
     public static final String ESTADO_BORRADOR = "BORRADOR";
     public static final String ESTADO_CERRADA = "CERRADA";
 

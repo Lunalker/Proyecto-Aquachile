@@ -2,16 +2,13 @@ package com.example.proyectoAquachile.Controller;
 
 import com.example.proyectoAquachile.Model.OfertaLaboral;
 import com.example.proyectoAquachile.Model.Usuario;
-import com.example.proyectoAquachile.Repository.CandidatoRepository;
-import com.example.proyectoAquachile.Repository.OfertaLaboralRepository;
-import com.example.proyectoAquachile.Repository.PostulacionRepository;
-import com.example.proyectoAquachile.Repository.UsuarioRepository;
+import com.example.proyectoAquachile.Repository.*;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -41,6 +38,21 @@ class PostulacionYCvSeguridadTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private AnalisisCvRepository analisisCvRepository;
+
+    @Autowired
+    private EvaluacionRepository evaluacionRepository;
+
+    @Autowired
+    private SolicitudEvaluacionRepository solicitudEvaluacionRepository;
+
+    @Autowired
+    private DocumentoPostulacionRepository documentoPostulacionRepository;
+
+    @Autowired
+    private DocumentoCandidatoRepository documentoCandidatoRepository;
+
+    @Autowired
     private OfertaLaboralRepository ofertaRepository;
 
     @Autowired
@@ -63,6 +75,12 @@ class PostulacionYCvSeguridadTest {
 
     @BeforeEach
     void prepararDatos() {
+        // Limpieza en orden estricto de tablas hijas a padres para respetar FKs de MySQL
+        analisisCvRepository.deleteAll();
+        evaluacionRepository.deleteAll();
+        solicitudEvaluacionRepository.deleteAll();
+        documentoPostulacionRepository.deleteAll();
+        documentoCandidatoRepository.deleteAll();
         postulacionRepository.deleteAll();
         candidatoRepository.deleteAll();
         ofertaRepository.deleteAll();

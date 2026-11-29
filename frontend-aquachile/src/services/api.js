@@ -4,7 +4,7 @@ import axios from 'axios';
 const api = axios.create({
     baseURL: 'http://localhost:8080/api',
     withCredentials: true,
-    timeout: 45000,
+    timeout: 120000,
 });
 
 let csrfToken = null;
@@ -74,6 +74,38 @@ api.interceptors.response.use(
         return Promise.reject(error);
     }
 );
+
+// --- Servicios de Administración de Ofertas Laborales ---
+
+export const listarOfertasAdmin = async () => {
+    const respuesta = await api.get('/ofertas');
+    return respuesta.data;
+};
+
+export const obtenerOfertaAdmin = async (id) => {
+    const respuesta = await api.get(`/ofertas/${id}`);
+    return respuesta.data;
+};
+
+export const crearOfertaAdmin = async (payload) => {
+    const respuesta = await api.post('/ofertas', payload);
+    return respuesta.data;
+};
+
+export const actualizarOfertaAdmin = async (id, payload) => {
+    const respuesta = await api.put(`/ofertas/${id}`, payload);
+    return respuesta.data;
+};
+
+export const publicarOfertaAdmin = async (id) => {
+    const respuesta = await api.patch(`/ofertas/${id}/publicar`);
+    return respuesta.data;
+};
+
+export const despublicarOfertaAdmin = async (id) => {
+    const respuesta = await api.patch(`/ofertas/${id}/despublicar`);
+    return respuesta.data;
+};
 
 // --- Servicios de Postulaciones y Documentos por Postulación ---
 
