@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import { enviarPostulacionPublica, listarOfertasPublicas } from './services/api';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  enviarPostulacionPublica,
+  listarOfertasPublicas,
+  obtenerDetalleOfertaPublica,
+} from './services/api';
 import './App.css';
 
 const LIMITE_BYTES = 5 * 1024 * 1024;
@@ -8,6 +12,7 @@ const EXTENSIONES_VALIDAS = /\.(pdf|doc|docx)$/i;
 export default function App() {
   const [ofertas, setOfertas] = useState([]);
   const [cargandoOfertas, setCargandoOfertas] = useState(true);
+  const [cargandoDetalle, setCargandoDetalle] = useState(false);
   const [errorOfertas, setErrorOfertas] = useState('');
 
   // Filtros
@@ -28,44 +33,71 @@ export default function App() {
   const [errorEnvio, setErrorEnvio] = useState('');
   const [confirmacion, setConfirmacion] = useState(null);
 
-  useEffect(() => {
-    let activo = true;
-    async function cargar() {
-      setCargandoOfertas(true);
-      setErrorOfertas('');
-      try {
-        const lista = await listarOfertasPublicas();
-        if (!activo) return;
-        const arr = Array.isArray(lista) ? lista : [];
-        setOfertas(arr);
-        if (arr.length > 0) {
-          setOfertaSeleccionada(arr[0]);
-        }
-      } catch {
-        if (activo) {
-          setErrorOfertas('No fue posible cargar las ofertas laborales publicadas. Verifica que el backend esté activo.');
-        }
-      } finally {
-        if (activo) setCargandoOfertas(false);
+  const cargarDetalleVigente = useCallback(async (ofertaId, actualizarListado = true) => {
+    setCargandoDetalle(true);
+    try {
+      const detalle = await obtenerDetalleOfertaPublica(ofertaId);
+      setOfertaSeleccionada(detalle);
+      if (actualizarListado) {
+        setOfertas((prev) => prev.map((item) => (item.id === detalle.id ? detalle : item)));
       }
+      return detalle;
+    } catch (err) {
+      if (err.response?.status === 404) {
+        setOfertas((prev) => prev.filter((item) => item.id !== ofertaId));
+        setOfertaSeleccionada((prev) => (prev?.id === ofertaId ? null : prev));
+        setErrorEnvio('Esta oferta laboral fue despublicada o ya no se encuentra disponible.');
+      } else {
+        setErrorEnvio('No fue posible consultar el detalle actualizado de la oferta laboral.');
+      }
+      return null;
+    } finally {
+      setCargandoDetalle(false);
     }
-    cargar();
-    return () => { activo = false; };
   }, []);
 
+  const cargarVacantes = useCallback(async (idPreferido = null) => {
+    setCargandoOfertas(true);
+    setErrorOfertas('');
+    try {
+      const lista = await listarOfertasPublicas();
+      const arr = Array.isArray(lista) ? lista : [];
+      setOfertas(arr);
+
+      if (arr.length === 0) {
+        setOfertaSeleccionada(null);
+        return;
+      }
+
+      const objetivo =
+          (idPreferido && arr.find((o) => o.id === idPreferido)) || arr[0];
+      await cargarDetalleVigente(objetivo.id, false);
+    } catch {
+      setErrorOfertas(
+          'No fue posible cargar las ofertas laborales publicadas. Verifica que el backend esté activo.'
+      );
+    } finally {
+      setCargandoOfertas(false);
+    }
+  }, [cargarDetalleVigente]);
+
+  useEffect(() => {
+    cargarVacantes();
+  }, [cargarVacantes]);
+
   const categorias = useMemo(() => {
-    const unicas = new Set(ofertas.map(o => o.categoria).filter(Boolean));
+    const unicas = new Set(ofertas.map((o) => o.categoria).filter(Boolean));
     return ['TODAS', ...Array.from(unicas)];
   }, [ofertas]);
 
   const modalidades = useMemo(() => {
-    const unicas = new Set(ofertas.map(o => o.modalidad).filter(Boolean));
+    const unicas = new Set(ofertas.map((o) => o.modalidad).filter(Boolean));
     return ['TODAS', ...Array.from(unicas)];
   }, [ofertas]);
 
   const ofertasFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return ofertas.filter(o => {
+    return ofertas.filter((o) => {
       if (categoriaFiltro !== 'TODAS' && o.categoria !== categoriaFiltro) return false;
       if (modalidadFiltro !== 'TODAS' && o.modalidad !== modalidadFiltro) return false;
       if (!q) return true;
@@ -78,10 +110,11 @@ export default function App() {
     });
   }, [ofertas, busqueda, categoriaFiltro, modalidadFiltro]);
 
-  function seleccionarOferta(oferta) {
-    setOfertaSeleccionada(oferta);
+  async function seleccionarOferta(oferta) {
     setErrorEnvio('');
     setConfirmacion(null);
+    setOfertaSeleccionada(oferta);
+    await cargarDetalleVigente(oferta.id, true);
   }
 
   function manejarArchivo(e) {
@@ -135,12 +168,20 @@ export default function App() {
       e.target.reset();
     } catch (err) {
       const status = err.response?.status;
-      const mensajeServidor = err.response?.data?.message || err.response?.data?.error;
+      const mensajeServidor =
+          err.response?.data?.mensaje ||
+          err.response?.data?.message ||
+          err.response?.data?.error;
+
       if (status === 409) {
         setErrorEnvio(mensajeServidor || 'Ya registraste una postulación previa para esta oferta laboral.');
       } else if (status === 413) {
         setErrorEnvio('El archivo supera el límite máximo permitido de 5 MB.');
-      } else if (status === 400 || status === 404) {
+      } else if (status === 404) {
+        setOfertas((prev) => prev.filter((item) => item.id !== ofertaSeleccionada.id));
+        setOfertaSeleccionada(null);
+        setErrorEnvio('La oferta laboral fue despublicada o ya no se encuentra disponible.');
+      } else if (status === 400) {
         setErrorEnvio(mensajeServidor || 'Revisa los datos ingresados y verifica que el archivo CV sea auténtico.');
       } else {
         setErrorEnvio('Ocurrió un error al procesar tu postulación. Inténtalo nuevamente.');
@@ -162,8 +203,27 @@ export default function App() {
               Selecciona una vacante disponible, revisa sus requisitos y envía tu currículum en un único paso seguro.
             </p>
           </div>
-          <div style={{ padding: '0.55rem 0.9rem', borderRadius: '999px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '0.85rem', fontWeight: 600 }}>
-            Entorno académico · Datos ficticios
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <button
+                type="button"
+                onClick={() => cargarVacantes(ofertaSeleccionada?.id || null)}
+                disabled={cargandoOfertas}
+                style={{
+                  padding: '0.5rem 0.9rem',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  cursor: cargandoOfertas ? 'not-allowed' : 'pointer',
+                }}
+            >
+              {cargandoOfertas ? 'Actualizando...' : 'Actualizar vacantes'}
+            </button>
+            <div style={{ padding: '0.55rem 0.9rem', borderRadius: '999px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '0.85rem', fontWeight: 600 }}>
+              Entorno académico · Datos ficticios
+            </div>
           </div>
         </header>
 
@@ -175,7 +235,7 @@ export default function App() {
                 id="filtro-busqueda"
                 type="search"
                 value={busqueda}
-                onChange={e => setBusqueda(e.target.value)}
+                onChange={(e) => setBusqueda(e.target.value)}
                 placeholder="Ej: Calbuco, Calidad, Cultivo..."
                 style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
             />
@@ -185,10 +245,10 @@ export default function App() {
             <select
                 id="filtro-categoria"
                 value={categoriaFiltro}
-                onChange={e => setCategoriaFiltro(e.target.value)}
+                onChange={(e) => setCategoriaFiltro(e.target.value)}
                 style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff' }}
             >
-              {categorias.map(cat => (
+              {categorias.map((cat) => (
                   <option key={cat} value={cat}>{cat === 'TODAS' ? 'Todas las categorías' : cat}</option>
               ))}
             </select>
@@ -198,10 +258,10 @@ export default function App() {
             <select
                 id="filtro-modalidad"
                 value={modalidadFiltro}
-                onChange={e => setModalidadFiltro(e.target.value)}
+                onChange={(e) => setModalidadFiltro(e.target.value)}
                 style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff' }}
             >
-              {modalidades.map(mod => (
+              {modalidades.map((mod) => (
                   <option key={mod} value={mod}>{mod === 'TODAS' ? 'Todas las modalidades' : mod}</option>
               ))}
             </select>
@@ -230,7 +290,7 @@ export default function App() {
                       No se encontraron ofertas con los filtros seleccionados.
                     </div>
                 ) : (
-                    ofertasFiltradas.map(oferta => {
+                    ofertasFiltradas.map((oferta) => {
                       const activa = ofertaSeleccionada?.id === oferta.id;
                       return (
                           <article
@@ -268,7 +328,7 @@ export default function App() {
                                     cursor: 'pointer',
                                   }}
                               >
-                                {activa ? 'Seleccionada' : 'Postular'}
+                                {activa ? 'Seleccionada' : 'Ver detalle / Postular'}
                               </button>
                             </div>
                             <p style={{ margin: 0, fontSize: '0.9rem', color: '#334155' }}>{oferta.descripcion}</p>
@@ -284,19 +344,33 @@ export default function App() {
               {/* Columna derecha: detalle de la oferta y formulario multipart único */}
               <section aria-label="Detalle de oferta y formulario de postulación" style={{ padding: '1.25rem', borderRadius: '12px', background: '#ffffff', border: '1px solid #cbd5e1' }}>
                 {!ofertaSeleccionada ? (
-                    <p>Selecciona una oferta laboral de la lista para ver sus detalles y postular.</p>
+                    <>
+                      {errorEnvio && (
+                          <div role="alert" style={{ padding: '0.8rem', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', marginBottom: '0.85rem', fontSize: '0.9rem' }}>
+                            {errorEnvio}
+                          </div>
+                      )}
+                      <p>Selecciona una oferta laboral de la lista para ver sus detalles y postular.</p>
+                    </>
                 ) : (
                     <>
                       <div style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '1rem', marginBottom: '1rem' }}>
-                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0f766e', textTransform: 'uppercase' }}>
-                    {ofertaSeleccionada.categoria} · {ofertaSeleccionada.modalidad}
-                  </span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#0f766e', textTransform: 'uppercase' }}>
+                      {ofertaSeleccionada.categoria} · {ofertaSeleccionada.modalidad}
+                    </span>
+                          {cargandoDetalle && (
+                              <small style={{ color: '#64748b' }}>Sincronizando detalle...</small>
+                          )}
+                        </div>
                         <h2 style={{ margin: '0.25rem 0' }}>{ofertaSeleccionada.cargo}</h2>
                         <p style={{ margin: '0 0 0.75rem', fontSize: '0.9rem', color: '#475569' }}>
                           Ubicación: <strong>{ofertaSeleccionada.ubicacion}</strong> · Cupos: <strong>{ofertaSeleccionada.cupos}</strong>
                           {ofertaSeleccionada.rangoSalarial ? ` · Rango: ${ofertaSeleccionada.rangoSalarial}` : ''}
+                          {ofertaSeleccionada.fechaPublicacion ? ` · Publicada: ${String(ofertaSeleccionada.fechaPublicacion).slice(0, 10)}` : ''}
                         </p>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.88rem', color: '#1e293b' }}>
+                          <div><strong>Descripción:</strong> {ofertaSeleccionada.descripcion}</div>
                           <div><strong>Funciones:</strong> {ofertaSeleccionada.funciones}</div>
                           <div><strong>Requisitos:</strong> {ofertaSeleccionada.requisitos}</div>
                           {ofertaSeleccionada.beneficios && (
@@ -330,7 +404,7 @@ export default function App() {
                               required
                               minLength={3}
                               value={nombre}
-                              onChange={e => setNombre(e.target.value)}
+                              onChange={(e) => setNombre(e.target.value)}
                               placeholder="Ej: Sofía Valenzuela Soto"
                               disabled={enviando}
                               style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
@@ -344,7 +418,7 @@ export default function App() {
                               type="email"
                               required
                               value={correo}
-                              onChange={e => setCorreo(e.target.value)}
+                              onChange={(e) => setCorreo(e.target.value)}
                               placeholder="ejemplo@correo.cl"
                               disabled={enviando}
                               style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
@@ -359,7 +433,7 @@ export default function App() {
                               required
                               minLength={6}
                               value={telefono}
-                              onChange={e => setTelefono(e.target.value)}
+                              onChange={(e) => setTelefono(e.target.value)}
                               placeholder="+56 9 1234 5678"
                               disabled={enviando}
                               style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
@@ -373,7 +447,7 @@ export default function App() {
                                 id="postulante-ubicacion"
                                 type="text"
                                 value={ubicacion}
-                                onChange={e => setUbicacion(e.target.value)}
+                                onChange={(e) => setUbicacion(e.target.value)}
                                 placeholder="Ej: Puerto Montt"
                                 disabled={enviando}
                                 style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}
@@ -385,7 +459,7 @@ export default function App() {
                                 id="postulante-unidad"
                                 type="text"
                                 value={unidad}
-                                onChange={e => setUnidad(e.target.value)}
+                                onChange={(e) => setUnidad(e.target.value)}
                                 placeholder="Ej: Operaciones"
                                 disabled={enviando}
                                 style={{ padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1' }}

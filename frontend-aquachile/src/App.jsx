@@ -11,6 +11,7 @@ import NuevaSolicitud from './pages/NuevaSolicitud';
 import ListadoSolicitudes from './pages/ListadoSolicitudes';
 import GestionarEvaluacion from './pages/GestionarEvaluacion';
 import DocumentosCandidato from './pages/DocumentosCandidato';
+import GestionOfertas from './pages/GestionOfertas';
 
 function Logo({ oscuro = false }) {
   return <div className={`brand ${oscuro ? 'brand-dark' : ''}`}>
@@ -21,6 +22,7 @@ function Logo({ oscuro = false }) {
 
 function nombreSeccion(ruta) {
   if (ruta === '/') return 'Panel general';
+  if (ruta === '/ofertas') return 'Gestión de ofertas laborales';
   if (ruta === '/solicitudes') return 'Solicitudes';
   if (ruta === '/nuevo-candidato') return 'Nuevo candidato';
   if (ruta.startsWith('/candidatos/')) return 'Ficha de candidato';
@@ -40,6 +42,7 @@ function EntornoPrivado() {
   const rolNombre = analista ? 'Analista de reclutamiento' : 'Profesional evaluador';
   const links = analista ? [
     { to: '/', texto: 'Panel general', icono: 'panel', fin: true },
+    { to: '/ofertas', texto: 'Gestión de ofertas', icono: 'documento' },
     { to: '/nuevo-candidato', texto: 'Registrar candidato', icono: 'usuarios' },
     { to: '/solicitudes', texto: 'Solicitudes', icono: 'clipboard' },
   ] : [
@@ -116,6 +119,7 @@ function AppRutas() {
       <Route element={<EntornoPrivado/>}>
         <Route element={<RutaProtegida roles={['ANALISTA']} />}>
           <Route path="/" element={<Dashboard/>}/>
+          <Route path="/ofertas" element={<GestionOfertas/>}/>
           <Route path="/nuevo-candidato" element={<FormularioCandidato/>}/>
           <Route path="/candidatos/:idCandidato" element={<CandidatoDetalle/>}/>
           <Route path="/nueva-solicitud/:idCandidato" element={<NuevaSolicitud/>}/>
