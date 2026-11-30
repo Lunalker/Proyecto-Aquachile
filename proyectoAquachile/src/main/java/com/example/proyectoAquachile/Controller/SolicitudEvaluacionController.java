@@ -1,10 +1,13 @@
 package com.example.proyectoAquachile.Controller;
 
 import com.example.proyectoAquachile.Config.OpenApiConfig;
+import com.example.proyectoAquachile.Model.Candidato;
 import com.example.proyectoAquachile.Model.Postulacion;
 import com.example.proyectoAquachile.Model.SolicitudEvaluacion;
+import com.example.proyectoAquachile.Repository.CandidatoRepository;
 import com.example.proyectoAquachile.Repository.PostulacionRepository;
 import com.example.proyectoAquachile.Repository.SolicitudEvaluacionRepository;
+import com.example.proyectoAquachile.Service.EmailService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -28,12 +31,18 @@ public class SolicitudEvaluacionController {
 
     private final SolicitudEvaluacionRepository repository;
     private final PostulacionRepository postulacionRepository;
+    private final CandidatoRepository candidatoRepository;
+    private final EmailService emailService;
 
     public SolicitudEvaluacionController(
             SolicitudEvaluacionRepository repository,
-            PostulacionRepository postulacionRepository) {
+            PostulacionRepository postulacionRepository,
+            CandidatoRepository candidatoRepository,
+            EmailService emailService) {
         this.repository = repository;
         this.postulacionRepository = postulacionRepository;
+        this.candidatoRepository = candidatoRepository;
+        this.emailService = emailService;
     }
 
     @Operation(
@@ -78,13 +87,17 @@ public class SolicitudEvaluacionController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Debes indicar el candidato de la solicitud.");
         }
 
+        Candidato candidatoCompleto = candidatoRepository.findById(solicitud.getCandidato().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El candidato indicado no existe."));
+        solicitud.setCandidato(candidatoCompleto);
+
         Long postulacionId = solicitud.getPostulacionId();
         if (postulacionId != null) {
             Postulacion postulacion = postulacionRepository.findById(postulacionId)
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.NOT_FOUND, "La postulación indicada no existe."));
 
-            if (!postulacion.getCandidato().getId().equals(solicitud.getCandidato().getId())) {
+            if (!postulacion.getCandidato().getId().equals(candidatoCompleto.getId())) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "La postulación no pertenece al candidato seleccionado.");
             }
@@ -98,7 +111,9 @@ public class SolicitudEvaluacionController {
             }
         }
 
-        return repository.save(solicitud);
+        SolicitudEvaluacion guardada = repository.save(solicitud);
+        emailService.notificarSolicitudCreadaPorAnalista(guardada);
+        return guardada;
     }
 
     @Operation(

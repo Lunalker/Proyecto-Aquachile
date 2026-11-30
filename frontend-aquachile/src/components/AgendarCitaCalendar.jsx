@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   BLOQUES_HORARIOS_40_MIN,
   construirUrlGoogleCalendar,
-  fechaDiaHabilDefault,
 } from '../utils/generarEnlaceGoogleCalendar';
 
 export default function AgendarCitaCalendar({
@@ -10,90 +9,101 @@ export default function AgendarCitaCalendar({
   correoCandidato,
   cargo,
   ubicacion,
-  fechaCitaInicial,
-  horaCitaInicial,
+  fechaCita,
+  horaCita,
+  onChangeFecha,
+  onChangeHora,
 }) {
-  const horaNormalizada = horaCitaInicial ? String(horaCitaInicial).slice(0, 5) : '';
+  const [fechaInterna, setFechaInterna] = useState('');
+  const [horaInterna, setHoraInterna] = useState('10:00');
 
-  const [fecha, setFecha] = useState(fechaCitaInicial || fechaDiaHabilDefault);
-  const [horaInicio, setHoraInicio] = useState(
-    horaNormalizada || BLOQUES_HORARIOS_40_MIN[0].valor
-  );
+  const fechaActual = fechaCita !== undefined ? fechaCita : fechaInterna;
+  const horaActual = horaCita !== undefined ? horaCita : horaInterna;
 
-  useEffect(() => {
-    if (fechaCitaInicial) setFecha(fechaCitaInicial);
-  }, [fechaCitaInicial]);
-
-  useEffect(() => {
-    if (horaCitaInicial) {
-      setHoraInicio(String(horaCitaInicial).slice(0, 5));
+  function manejarFecha(nuevaFecha) {
+    setFechaInterna(nuevaFecha);
+    if (onChangeFecha) onChangeFecha(nuevaFecha);
+    // Si elige fecha y aún no hay hora seleccionada, asignar el primer bloque por defecto
+    if (nuevaFecha && !horaActual) {
+      const bloqueDefault = BLOQUES_HORARIOS_40_MIN[0]?.valor || '10:00';
+      setHoraInterna(bloqueDefault);
+      if (onChangeHora) onChangeHora(bloqueDefault);
     }
-  }, [horaCitaInicial]);
+  }
 
-  const urlCalendar = construirUrlGoogleCalendar({
-    nombreCandidato,
-    correoCandidato,
-    cargo,
-    ubicacion,
-    fecha,
-    horaInicio,
-  });
+  function manejarHora(nuevaHora) {
+    setHoraInterna(nuevaHora);
+    if (onChangeHora) onChangeHora(nuevaHora);
+  }
+
+  const urlGoogle =
+    fechaActual && horaActual
+      ? construirUrlGoogleCalendar({
+          nombreCandidato,
+          correoCandidato,
+          cargo,
+          ubicacion,
+          fecha: fechaActual,
+          horaInicio: horaActual,
+        })
+      : null;
 
   return (
-    <div className="mt-4 rounded-xl border border-teal-200 bg-teal-50/60 p-4">
-      <div>
-        <h3 className="text-sm font-semibold text-teal-950">
+    <div
+      style={{
+        padding: '1rem 1.15rem',
+        borderRadius: '12px',
+        border: '1px solid #99f6e4',
+        background: '#f0fdfa',
+      }}
+    >
+      <div style={{ marginBottom: '0.75rem' }}>
+        <strong style={{ display: 'block', color: '#0f172a', fontSize: '0.98rem' }}>
           Apartar cita en Google Calendar
-        </h3>
-        <p className="text-xs text-teal-800">
+        </strong>
+        <small style={{ color: '#475569' }}>
           Selecciona el día y el bloque horario (40 min) para agendar a{' '}
-          <strong>{nombreCandidato}</strong> ({cargo || 'Postulante'}).
-        </p>
+          <strong>{nombreCandidato || 'Postulante'}</strong> (Postulante).
+        </small>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-end gap-3">
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">
-            Fecha de la cita
-          </label>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.85rem', alignItems: 'flex-end' }}>
+        <div className="field" style={{ margin: 0, minWidth: '170px' }}>
+          <label htmlFor="cita-fecha">Fecha de la cita</label>
           <input
+            id="cita-fecha"
             type="date"
-            value={fecha}
-            min={new Date().toISOString().split('T')[0]}
-            onChange={(e) => setFecha(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800"
+            value={fechaActual}
+            onChange={(e) => manejarFecha(e.target.value)}
           />
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">
-            Horario disponible
-          </label>
+        <div className="field" style={{ margin: 0, minWidth: '190px' }}>
+          <label htmlFor="cita-hora">Horario disponible</label>
           <select
-            value={horaInicio}
-            onChange={(e) => setHoraInicio(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800"
+            id="cita-hora"
+            value={horaActual || BLOQUES_HORARIOS_40_MIN[0]?.valor || '10:00'}
+            onChange={(e) => manejarHora(e.target.value)}
           >
-            {horaNormalizada &&
-              !BLOQUES_HORARIOS_40_MIN.some((b) => b.valor === horaNormalizada) && (
-                <option value={horaNormalizada}>{horaNormalizada} hrs</option>
-              )}
-            {BLOQUES_HORARIOS_40_MIN.map((bloque) => (
-              <option key={bloque.valor} value={bloque.valor}>
-                {bloque.etiqueta}
+            {BLOQUES_HORARIOS_40_MIN.map((b) => (
+              <option key={b.valor} value={b.valor}>
+                {b.etiqueta}
               </option>
             ))}
           </select>
         </div>
 
-        <a
-          href={urlCalendar}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-teal-800"
-        >
-          Apartar en Google Calendar
-        </a>
+        {urlGoogle && (
+          <a
+            href={urlGoogle}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-primary"
+            style={{ background: '#047857', borderColor: '#047857' }}
+          >
+            Apartar en Google Calendar
+          </a>
+        )}
       </div>
     </div>
   );

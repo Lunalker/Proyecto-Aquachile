@@ -12,10 +12,7 @@ import {
   buscarInfoCargo,
   combinarOpcionesUnicas,
 } from '../constants/catalogosCargos';
-import {
-  BLOQUES_HORARIOS_40_MIN,
-  construirUrlGoogleCalendar,
-} from '../utils/generarEnlaceGoogleCalendar';
+import { BLOQUES_HORARIOS_40_MIN } from '../utils/generarEnlaceGoogleCalendar';
 import EstadoBadge from '../components/EstadoBadge';
 import Icono from '../components/Icono';
 
@@ -28,6 +25,13 @@ function obtenerEtiquetaBloque(hora) {
   if (!h) return 'Sin agendar';
   const bloque = BLOQUES_HORARIOS_40_MIN.find((b) => b.valor === h);
   return bloque ? bloque.etiqueta : `${h} hrs`;
+}
+
+function construirUrlVistaDiaGoogleCalendar(fechaISO) {
+  if (!fechaISO) return 'https://calendar.google.com/calendar/r';
+  const [anio, mes, dia] = String(fechaISO).slice(0, 10).split('-');
+  if (!anio || !mes || !dia) return 'https://calendar.google.com/calendar/r';
+  return `https://calendar.google.com/calendar/r/day/${anio}/${mes}/${dia}`;
 }
 
 const desdeCandidato = (c) => ({
@@ -382,16 +386,10 @@ export default function CandidatoDetalle() {
   }
 
   const tieneCita = Boolean(candidato?.fechaCita && candidato?.horaCita);
-  const urlGoogleCalendar = tieneCita
-    ? construirUrlGoogleCalendar({
-        nombreCandidato: candidato.nombre,
-        correoCandidato: candidato.correo,
-        cargo: candidato.cargoPostula,
-        ubicacion: candidato.ubicacion,
-        fecha: candidato.fechaCita,
-        horaInicio: formatearHora(candidato.horaCita),
-      })
-    : null;
+  const urlGoogleCalendar =
+    tieneCita && !yaEvaluado
+      ? construirUrlVistaDiaGoogleCalendar(candidato.fechaCita)
+      : null;
 
   return (
     <div className="page-container form-shell">

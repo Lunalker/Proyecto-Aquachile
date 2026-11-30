@@ -3,7 +3,9 @@ package com.example.proyectoAquachile.Controller;
 import com.example.proyectoAquachile.Config.OpenApiConfig;
 import com.example.proyectoAquachile.Dto.AnalisisCvResponseDTO;
 import com.example.proyectoAquachile.Dto.ValidacionAnalisisRequestDTO;
+import com.example.proyectoAquachile.Model.Candidato;
 import com.example.proyectoAquachile.Model.DocumentoPostulacion;
+import com.example.proyectoAquachile.Service.EmailService;
 import com.example.proyectoAquachile.Service.GestionAnalisisCvService;
 import com.example.proyectoAquachile.Service.PostulacionService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,12 +35,15 @@ public class PostulacionController {
 
     private final PostulacionService postulacionService;
     private final GestionAnalisisCvService gestionAnalisisService;
+    private final EmailService emailService;
 
     public PostulacionController(
             PostulacionService postulacionService,
-            GestionAnalisisCvService gestionAnalisisService) {
+            GestionAnalisisCvService gestionAnalisisService,
+            EmailService emailService) {
         this.postulacionService = postulacionService;
         this.gestionAnalisisService = gestionAnalisisService;
+        this.emailService = emailService;
     }
 
     @Operation(
@@ -82,6 +87,15 @@ public class PostulacionController {
                 ofertaId, nombre, correo, telefono, ubicacion, unidad, fechaCita, horaCita
         );
         PostulacionService.PostulacionResumenDTO creada = postulacionService.registrarPostulacionPublica(datos, archivo);
+
+        // Notificar por correo al postulante externo que su registro fue exitoso
+        Candidato candidatoNotificar = new Candidato();
+        candidatoNotificar.setId(creada.candidatoId());
+        candidatoNotificar.setNombre(creada.candidatoNombre() != null ? creada.candidatoNombre() : nombre);
+        candidatoNotificar.setCorreo(creada.candidatoCorreo() != null ? creada.candidatoCorreo() : correo);
+        candidatoNotificar.setCargoPostula(creada.ofertaCargo());
+        emailService.notificarRegistroCandidato(candidatoNotificar, creada.ofertaCargo(), true);
+
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);
     }
 
