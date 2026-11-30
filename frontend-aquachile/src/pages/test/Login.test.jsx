@@ -104,7 +104,9 @@ describe('Pruebas unitarias e integradas - Login, Registro y Verificación', () 
     await user.click(screen.getByRole('button', { name: /iniciar sesión/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Usuario o contraseña incorrectos (o cuenta aún no verificada).');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Usuario o contraseña incorrectos (o cuenta aún no verificada).'
+      );
     });
   });
 
@@ -117,7 +119,6 @@ describe('Pruebas unitarias e integradas - Login, Registro y Verificación', () 
 
     renderLogin();
 
-    // 1. Cambiar a modo registro
     await user.click(screen.getByRole('button', { name: /^registro$/i }));
     expect(screen.getByRole('heading', { name: /registro de usuario/i })).toBeInTheDocument();
 
@@ -138,16 +139,18 @@ describe('Pruebas unitarias e integradas - Login, Registro y Verificación', () 
         password: 'clave123',
       });
       expect(screen.getByRole('heading', { name: /ingresa tu código/i })).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent(/enviamos un código de 6 dígitos a camila@ejemplo\.cl/i);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /enviamos un código de 6 dígitos a camila@ejemplo\.cl/i
+      );
     });
 
-    // 2. Reenviar código
     await user.click(screen.getByRole('button', { name: /reenviar código/i }));
     await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith('/auth/reenviar-codigo', { correo: 'camila@ejemplo.cl' });
+      expect(api.post).toHaveBeenCalledWith('/auth/reenviar-codigo', {
+        correo: 'camila@ejemplo.cl',
+      });
     });
 
-    // 3. Ingresar código de 6 dígitos y verificar
     const btnVerificar = screen.getByRole('button', { name: /verificar cuenta/i });
     expect(btnVerificar).toBeDisabled();
 
@@ -169,7 +172,9 @@ describe('Pruebas unitarias e integradas - Login, Registro y Verificación', () 
 
   it('debe mostrar error si el registro falla en el backend', async () => {
     const user = userEvent.setup();
-    api.post.mockRejectedValueOnce({ response: { data: { error: 'El correo ya está registrado.' } } });
+    api.post.mockRejectedValueOnce({
+      response: { data: { error: 'El correo ya está registrado.' } },
+    });
 
     renderLogin();
 

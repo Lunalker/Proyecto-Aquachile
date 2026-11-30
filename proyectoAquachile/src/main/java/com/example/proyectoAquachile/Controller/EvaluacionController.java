@@ -2,7 +2,10 @@ package com.example.proyectoAquachile.Controller;
 
 import com.example.proyectoAquachile.Config.OpenApiConfig;
 import com.example.proyectoAquachile.Model.Evaluacion;
+import com.example.proyectoAquachile.Model.SolicitudEvaluacion;
 import com.example.proyectoAquachile.Repository.EvaluacionRepository;
+import com.example.proyectoAquachile.Repository.SolicitudEvaluacionRepository;
+import com.example.proyectoAquachile.Service.EmailService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
@@ -12,6 +15,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -23,6 +27,12 @@ public class EvaluacionController {
 
     @Autowired
     private EvaluacionRepository repository;
+
+    @Autowired
+    private SolicitudEvaluacionRepository solicitudRepository;
+
+    @Autowired
+    private EmailService emailService;
 
     @Operation(
             summary = "Listar todas las evaluaciones psicolaborales",
@@ -52,12 +62,24 @@ public class EvaluacionController {
             @ApiResponse(responseCode = "403", description = "Token CSRF inválido o rol sin permisos")
     })
     @PostMapping
+    @Transactional
     public Evaluacion guardarEvaluacion(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = "Informe y recomendación final de la evaluación psicolaboral",
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                             examples = @ExampleObject(value = "{\"solicitud\": {\"id\": 1}, \"resultado\": \"RECOMENDADO\", \"puntaje\": 88, \"comentarios\": \"Sólido liderazgo operativo y dominio de protocolos sanitarios en centros de cultivo.\"}")))
             @RequestBody Evaluacion evaluacion) {
-        return repository.save(evaluacion);
+        Evaluacion guardada = repository.save(evaluacion);
+
+        if (evaluacion.getSolicitud() != null && evaluacion.getSolicitud().getId() != null) {
+            solicitudRepository.findById(evaluacion.getSolicitud().getId()).ifPresent(solicitudCompleta -> {
+                if (solicitudCompleta.getCandidato() != null) {
+                    solicitudCompleta.getCandidato().getCorreo();
+                }
+                emailService.notificarEvaluacionFinalizada(solicitudCompleta);
+            });
+        }
+
+        return guardada;
     }
 }

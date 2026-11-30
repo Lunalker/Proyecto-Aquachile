@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import api, {
-  obtenerAnalisisCv,
-  obtenerAnalisisValidadoSolicitud,
+    obtenerAnalisisCv,
+    obtenerAnalisisValidadoSolicitud,
+    listarPostulacionesCandidato,
+    obtenerAnalisisPostulacion,
 } from '../services/api';
 import { BLOQUES_HORARIOS_40_MIN } from '../utils/generarEnlaceGoogleCalendar';
 import Icono from '../components/Icono';
@@ -62,7 +64,7 @@ export default function GestionarEvaluacion() {
   const [analisisValidado, setAnalisisValidado] = useState(null);
   const [cargandoAntecedentes, setCargandoAntecedentes] = useState(true);
 
-  useEffect(() => {
+ useEffect(() => {
     let activo = true;
     setCargandoAntecedentes(true);
     setCargandoFicha(true);
@@ -82,10 +84,26 @@ export default function GestionarEvaluacion() {
         setCargandoFicha(false);
 
         let analisisFinal = analisisSol;
+        const candId = encontrada?.candidato?.id;
 
-        // Respaldo: si el análisis está vinculado al candidato (flujo interno) y no directo a la solicitud
-        if (!analisisFinal && encontrada?.candidato?.id) {
-          analisisFinal = await obtenerAnalisisCv(encontrada.candidato.id).catch(() => null);
+        // Respaldo 1: buscar análisis vinculado a las postulaciones externas del candidato
+        if (!analisisFinal && candId) {
+          const posts = await listarPostulacionesCandidato(candId).catch(() => []);
+          const ordenadas = Array.isArray(posts)
+            ? [...posts].sort((a, b) => (b.id ?? 0) - (a.id ?? 0))
+            : [];
+          for (const p of ordenadas) {
+            const respPost = await obtenerAnalisisPostulacion(p.id).catch(() => null);
+            if (respPost) {
+              analisisFinal = respPost;
+              break;
+            }
+          }
+        }
+
+        // Respaldo 2: análisis vinculado directamente al candidato (flujo interno)
+        if (!analisisFinal && candId) {
+          analisisFinal = await obtenerAnalisisCv(candId).catch(() => null);
         }
 
         if (!activo) return;

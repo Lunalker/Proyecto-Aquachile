@@ -3,12 +3,25 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DocumentosCandidato from '../DocumentosCandidato';
-import api from '../../services/api';
+import api, * as apiService from '../../services/api';
 import * as AuthContext from '../../context/AuthContext';
 
 vi.mock('../../services/api', () => ({
   default: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
+  analizarCvCandidato: vi.fn(),
+  analizarCvPostulacion: vi.fn(),
+  crearRequisitoCargo: vi.fn(),
+  descargarCvPostulacion: vi.fn(),
+  eliminarRequisitoCargo: vi.fn(),
+  guardarValidacionAnalisis: vi.fn(),
+  guardarValidacionPostulacion: vi.fn(),
+  listarPostulacionesCandidato: vi.fn(),
+  listarRequisitosCargo: vi.fn(),
+  obtenerAnalisisCv: vi.fn(),
+  obtenerAnalisisPostulacion: vi.fn(),
+  obtenerCvPostulacion: vi.fn(),
 }));
+
 vi.mock('../../context/AuthContext', () => ({ useAuth: vi.fn() }));
 
 function renderizar(state = { nombre: 'Camila Soto' }) {
@@ -34,13 +47,32 @@ describe('Módulo de CV auténticos - DocumentosCandidato', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     AuthContext.useAuth.mockReturnValue({ usuario: { rol: 'ANALISTA' } });
+    apiService.listarPostulacionesCandidato.mockResolvedValue([]);
+    apiService.obtenerAnalisisCv.mockResolvedValue(null);
+    apiService.listarRequisitosCargo.mockResolvedValue([]);
     URL.createObjectURL = vi.fn(() => 'blob:http://localhost/cv-mock');
     URL.revokeObjectURL = vi.fn();
     window.confirm = vi.fn(() => true);
   });
 
+  function mockGetPorDefecto(docData = null) {
+    api.get.mockImplementation((url) => {
+      if (url === '/candidatos/3') return Promise.resolve({ data: { id: 3, nombre: 'Camila Soto' } });
+      if (url === '/solicitudes') return Promise.resolve({ data: [] });
+      if (url === '/documentos/candidatos/3/descargar') {
+        return Promise.resolve({ data: new Uint8Array([1, 2, 3]) });
+      }
+      if (url === '/documentos/candidatos/3') {
+        return docData
+          ? Promise.resolve({ data: docData })
+          : Promise.reject({ response: { status: 404 } });
+      }
+      return Promise.resolve({ data: null });
+    });
+  }
+
   it('muestra el formulario al Analista si no existe un CV y el nombre del candidato', async () => {
-    api.get.mockRejectedValueOnce({ response: { status: 404 } });
+    mockGetPorDefecto(null);
     renderizar();
 
     expect(await screen.findByText(/todavía no tiene un CV adjunto/i)).toBeInTheDocument();
@@ -49,7 +81,7 @@ describe('Módulo de CV auténticos - DocumentosCandidato', () => {
   });
 
   it('sube un CV real mediante FormData y muestra el resultado', async () => {
-    api.get.mockRejectedValueOnce({ response: { status: 404 } });
+    mockGetPorDefecto(null);
     api.post.mockResolvedValueOnce({ data: meta });
     const user = userEvent.setup();
     renderizar();
@@ -69,7 +101,7 @@ describe('Módulo de CV auténticos - DocumentosCandidato', () => {
   });
 
   it('impide seleccionar un archivo con extensión no permitida o mayor a 5 MB', async () => {
-    api.get.mockRejectedValueOnce({ response: { status: 404 } });
+    mockGetPorDefecto(null);
     const user = userEvent.setup({ applyAccept: false });
     renderizar();
 
@@ -85,10 +117,7 @@ describe('Módulo de CV auténticos - DocumentosCandidato', () => {
   });
 
   it('permite descargar y eliminar el CV al Analista', async () => {
-    api.get.mockImplementation((url) => {
-      if (url.endsWith('/descargar')) return Promise.resolve({ data: new Uint8Array([1, 2, 3]) });
-      return Promise.resolve({ data: meta });
-    });
+    mockGetPorDefecto(meta);
     api.delete.mockResolvedValueOnce({});
     const user = userEvent.setup();
     renderizar();
@@ -96,26 +125,24 @@ describe('Módulo de CV auténticos - DocumentosCandidato', () => {
     expect(await screen.findByText('CV_demo.pdf')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /reemplazar currículum/i })).toBeInTheDocument();
 
-    // Descargar CV
     await user.click(screen.getByRole('button', { name: /descargar cv/i }));
     await waitFor(() => {
       expect(api.get).toHaveBeenCalledWith('/documentos/candidatos/3/descargar', { responseType: 'blob' });
       expect(URL.createObjectURL).toHaveBeenCalled();
     });
 
-    // Eliminar CV
     await user.click(screen.getByRole('button', { name: /eliminar cv/i }));
     await waitFor(() => {
       expect(window.confirm).toHaveBeenCalled();
       expect(api.delete).toHaveBeenCalledWith('/documentos/candidatos/3');
-      expect(screen.getByRole('status')).toHaveTextContent(/eliminó correctamente/i);
+      expect(screen.getByRole('status')).toHaveTextContent(/el cv se eliminó y su análisis quedó invalidado/i);
       expect(screen.getByText(/todavía no tiene un CV adjunto/i)).toBeInTheDocument();
     });
   });
 
   it('el Evaluador puede consultar y descargar el archivo, pero no subir ni eliminar', async () => {
     AuthContext.useAuth.mockReturnValue({ usuario: { rol: 'EVALUADOR' } });
-    api.get.mockResolvedValueOnce({ data: meta });
+    mockGetPorDefecto(meta);
     renderizar();
 
     expect(await screen.findByText('CV_demo.pdf')).toBeInTheDocument();

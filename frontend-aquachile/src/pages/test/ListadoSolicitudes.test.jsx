@@ -75,13 +75,11 @@ describe('Vista ListadoSolicitudes', () => {
     expect(screen.getByText('Carlos Ruiz')).toBeInTheDocument();
     expect(screen.queryByText('Laura Soto')).not.toBeInTheDocument();
 
-    // Limpiar filtros
     const btnLimpiar = screen.getByRole('button', { name: /limpiar filtros/i });
     expect(btnLimpiar).not.toBeDisabled();
     fireEvent.click(btnLimpiar);
     expect(screen.getByText('Laura Soto')).toBeInTheDocument();
 
-    // Filtrar por fecha
     const inputFecha = screen.getByLabelText(/fecha de solicitud/i);
     fireEvent.change(inputFecha, { target: { value: '2026-03-02' } });
     expect(screen.queryByText('Carlos Ruiz')).not.toBeInTheDocument();
@@ -100,11 +98,12 @@ describe('Vista ListadoSolicitudes', () => {
     expect(screen.getByText('Laura Soto')).toBeInTheDocument();
   });
 
-  it('debe mostrar botones Gestionar y Ver CV para rol EVALUADOR', async () => {
+  it('debe mostrar Gestionar para solicitudes abiertas, Evaluada para finalizadas y Ver CV para rol EVALUADOR', async () => {
     render(<MemoryRouter><ListadoSolicitudes /></MemoryRouter>);
 
     await waitFor(() => {
-      expect(screen.getAllByText('Gestionar').length).toBe(2);
+      expect(screen.getAllByText('Gestionar')).toHaveLength(1);
+      expect(screen.getByText('Evaluada')).toBeInTheDocument();
       const linksCv = screen.getAllByRole('link', { name: /ver cv/i });
       expect(linksCv[0]).toHaveAttribute('href', '/documentos/101');
       expect(linksCv[1]).toHaveAttribute('href', '/documentos/102');

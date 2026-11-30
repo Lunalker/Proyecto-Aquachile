@@ -4,6 +4,7 @@ import com.example.proyectoAquachile.Config.OpenApiConfig;
 import com.example.proyectoAquachile.Model.Candidato;
 import com.example.proyectoAquachile.Model.Postulacion;
 import com.example.proyectoAquachile.Repository.CandidatoRepository;
+import com.example.proyectoAquachile.Service.EmailService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -37,6 +38,9 @@ public class CandidatoController {
 
     @Autowired
     private CandidatoRepository candidatoRepository;
+
+    @Autowired
+    private EmailService emailService;
 
     @Operation(
             summary = "Listar todos los candidatos",
@@ -91,6 +95,7 @@ public class CandidatoController {
             @RequestBody Candidato candidato) {
         Candidato guardado = candidatoRepository.save(candidato);
         crearCarpetaPrivadaCandidato(guardado);
+        emailService.notificarRegistroCandidato(guardado, guardado.getCargoPostula(), false);
         return guardado;
     }
 

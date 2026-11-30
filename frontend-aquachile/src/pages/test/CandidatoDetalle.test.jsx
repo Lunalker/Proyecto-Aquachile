@@ -3,12 +3,17 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import CandidatoDetalle from '../CandidatoDetalle';
 import api from '../../services/api';
+import * as AuthContext from '../../context/AuthContext';
 
 vi.mock('../../services/api', () => ({
   default: {
     get: vi.fn(),
     put: vi.fn(),
   },
+}));
+
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: vi.fn(),
 }));
 
 const candidatoMock = {
@@ -21,12 +26,29 @@ const candidatoMock = {
   origen: 'Interno',
   ubicacion: 'Puerto Montt',
   unidad: 'Procesamiento',
+  fechaCita: '2026-12-11',
+  horaCita: '10:00',
 };
 
 describe('Vista CandidatoDetalle', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    AuthContext.useAuth.mockReturnValue({ usuario: { rol: 'ANALISTA' } });
   });
+
+  const configurarMocksBase = ({
+    candidato = candidatoMock,
+    solicitudes = [],
+    evaluaciones = [],
+  } = {}) => {
+    api.get.mockImplementation((url) => {
+      if (url === '/candidatos/1') return Promise.resolve({ data: candidato });
+      if (url === '/candidatos') return Promise.resolve({ data: [candidato] });
+      if (url === '/solicitudes') return Promise.resolve({ data: solicitudes });
+      if (url === '/evaluaciones') return Promise.resolve({ data: evaluaciones });
+      return Promise.reject({ response: { status: 404 } });
+    });
+  };
 
   const renderConRuta = (id = '1') => {
     return render(
@@ -38,9 +60,8 @@ describe('Vista CandidatoDetalle', () => {
     );
   };
 
-  it('debe cargar y desplegar los datos del candidato y sus accesos directos', async () => {
-    api.get.mockResolvedValueOnce({ data: candidatoMock });
-
+  it('debe cargar y desplegar los datos del candidato, sus accesos directos y enlace a vista del día en Google Calendar', async () => {
+    configurarMocksBase();
     renderConRuta();
 
     await waitFor(() => {
@@ -54,10 +75,45 @@ describe('Vista CandidatoDetalle', () => {
 
     const linkSolicitud = screen.getByRole('link', { name: /crear solicitud/i });
     expect(linkSolicitud).toHaveAttribute('href', '/nueva-solicitud/1');
+
+    const linkCalendar = screen.getByRole('link', { name: /ver cita en google calendar/i });
+    expect(linkCalendar).toHaveAttribute('href', 'https://calendar.google.com/calendar/r/day/2026/12/11');
+  });
+
+  it('debe ocultar el botón de Google Calendar y de edición cuando la solicitud ya está finalizada', async () => {
+    configurarMocksBase({
+      solicitudes: [
+        {
+          id: 20,
+          candidato: { id: 1 },
+          cargo: 'Jefa de Planta',
+          estado: 'Finalizada',
+          profesionalResponsable: 'Evaluador 1',
+        },
+      ],
+      evaluaciones: [
+        {
+          id: 30,
+          solicitud: { id: 20 },
+          estadoEvaluacion: 'Recomendado',
+          resultado: 'Aprobada.',
+        },
+      ],
+    });
+
+    renderConRuta();
+
+    await waitFor(() => {
+      expect(screen.getByText('María González')).toBeInTheDocument();
+      expect(screen.getByText('Recomendado')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('link', { name: /ver cita en google calendar/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /editar candidato/i })).not.toBeInTheDocument();
   });
 
   it('debe permitir habilitar la edición y guardar los cambios', async () => {
-    api.get.mockResolvedValueOnce({ data: candidatoMock });
+    configurarMocksBase();
     api.put.mockResolvedValueOnce({ data: { ...candidatoMock, nombre: 'María González Updated' } });
 
     renderConRuta();
@@ -72,16 +128,16 @@ describe('Vista CandidatoDetalle', () => {
     fireEvent.click(screen.getByRole('button', { name: /guardar cambios/i }));
 
     await waitFor(() => {
-      expect(api.put).toHaveBeenCalledWith('/candidatos/1', expect.objectContaining({
-        nombre: 'María González Updated',
-      }));
+      expect(api.put).toHaveBeenCalledWith(
+        '/candidatos/1',
+        expect.objectContaining({ nombre: 'María González Updated' })
+      );
       expect(screen.getByRole('status')).toHaveTextContent(/actualizaron correctamente/i);
     });
   });
 
   it('debe cancelar la edición restaurando los datos originales', async () => {
-    api.get.mockResolvedValueOnce({ data: candidatoMock });
-
+    configurarMocksBase();
     renderConRuta();
 
     await waitFor(() => expect(screen.getByText('María González')).toBeInTheDocument());
@@ -97,8 +153,7 @@ describe('Vista CandidatoDetalle', () => {
   });
 
   it('debe validar campos obligatorios antes de enviar la actualización', async () => {
-    api.get.mockResolvedValueOnce({ data: candidatoMock });
-
+    configurarMocksBase();
     renderConRuta();
 
     await waitFor(() => expect(screen.getByText('María González')).toBeInTheDocument());
@@ -116,7 +171,7 @@ describe('Vista CandidatoDetalle', () => {
   });
 
   it('debe mostrar mensaje de conflicto (409) si el correo ya pertenece a otro candidato', async () => {
-    api.get.mockResolvedValueOnce({ data: candidatoMock });
+    configurarMocksBase();
     api.put.mockRejectedValueOnce({ response: { status: 409 } });
 
     renderConRuta();
@@ -132,7 +187,7 @@ describe('Vista CandidatoDetalle', () => {
   });
 
   it('debe mostrar error 404 si el candidato no existe', async () => {
-    api.get.mockRejectedValueOnce({ response: { status: 404 } });
+    api.get.mockRejectedValue({ response: { status: 404 } });
 
     renderConRuta('999');
 

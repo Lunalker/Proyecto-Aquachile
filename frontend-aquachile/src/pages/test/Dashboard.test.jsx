@@ -14,10 +14,14 @@ const candidatosMock = [
 ];
 
 const solicitudesMock = [
-  { id: 10, estado: 'Pendiente' },
+  { id: 10, estado: 'Pendiente', candidato: { id: 1 } },
   { id: 11, estado: 'En proceso' },
-  { id: 12, estado: 'Finalizada' },
+  { id: 12, estado: 'Finalizada', candidato: { id: 2 } },
   { id: 13, estado: 'Finalizada' },
+];
+
+const evaluacionesMock = [
+  { id: 99, solicitud: { id: 12 }, estadoEvaluacion: 'Recomendado' },
 ];
 
 describe('Pruebas integradas - Dashboard', () => {
@@ -29,6 +33,7 @@ describe('Pruebas integradas - Dashboard', () => {
     api.get.mockImplementation((url) => {
       if (url.includes('/candidatos')) return Promise.resolve({ data: candidatosMock });
       if (url.includes('/solicitudes')) return Promise.resolve({ data: solicitudesMock });
+      if (url.includes('/evaluaciones')) return Promise.resolve({ data: evaluacionesMock });
       return Promise.reject(new Error('Ruta no encontrada'));
     });
 
@@ -52,12 +57,14 @@ describe('Pruebas integradas - Dashboard', () => {
 
     expect(screen.getByText('Total de solicitudes: 4')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Finalizadas' })).toHaveAttribute('aria-valuenow', '2');
+    expect(screen.getByText('Recomendado')).toBeInTheDocument();
   });
 
   it('debe filtrar el listado de candidatos por búsqueda ignorando tildes', async () => {
     api.get.mockImplementation((url) => {
       if (url.includes('/candidatos')) return Promise.resolve({ data: candidatosMock });
       if (url.includes('/solicitudes')) return Promise.resolve({ data: solicitudesMock });
+      if (url.includes('/evaluaciones')) return Promise.resolve({ data: [] });
       return Promise.reject(new Error('Ruta no encontrada'));
     });
 
