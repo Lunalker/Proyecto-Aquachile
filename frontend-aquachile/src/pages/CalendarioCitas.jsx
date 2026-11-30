@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
-import {
-  BLOQUES_HORARIOS_40_MIN,
-  construirUrlGoogleCalendar,
-} from '../utils/generarEnlaceGoogleCalendar';
+import { BLOQUES_HORARIOS_40_MIN } from '../utils/generarEnlaceGoogleCalendar';
 import Icono from '../components/Icono';
 
 const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -335,8 +332,8 @@ export default function CalendarioCitas() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               {citasDelDia.map((c) => {
                 const urlCalendar = c.fechaCita
-                    ? construirUrlVistaDiaGoogleCalendar(c.fechaCita)
-                        : null;
+                  ? construirUrlVistaDiaGoogleCalendar(c.fechaCita)
+                  : null;
 
                 return (
                   <article

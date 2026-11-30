@@ -12,7 +12,10 @@ import {
   buscarInfoCargo,
   combinarOpcionesUnicas,
 } from '../constants/catalogosCargos';
-import { BLOQUES_HORARIOS_40_MIN } from '../utils/generarEnlaceGoogleCalendar';
+import {
+  BLOQUES_HORARIOS_40_MIN,
+  construirUrlGoogleCalendar,
+} from '../utils/generarEnlaceGoogleCalendar';
 import EstadoBadge from '../components/EstadoBadge';
 import Icono from '../components/Icono';
 
@@ -386,10 +389,24 @@ export default function CandidatoDetalle() {
   }
 
   const tieneCita = Boolean(candidato?.fechaCita && candidato?.horaCita);
-  const urlGoogleCalendar =
-    tieneCita && !yaEvaluado
-      ? construirUrlVistaDiaGoogleCalendar(candidato.fechaCita)
-      : null;
+  const puedeAgendar = Boolean(candidato) && esAnalista && !tieneSolicitud && !yaEvaluado;
+  const puedeVerCita = Boolean(candidato) && tieneCita && !yaEvaluado;
+  const mostrarSeccionCalendar = puedeAgendar || puedeVerCita;
+
+  const urlAgendarGoogleCalendar = puedeAgendar
+    ? construirUrlGoogleCalendar({
+        nombreCandidato: candidato.nombre,
+        correoCandidato: candidato.correo,
+        cargo: candidato.cargoPostula,
+        ubicacion: candidato.ubicacion,
+        fechaCita: candidato.fechaCita || '',
+        horaCita: formatearHora(candidato.horaCita),
+      })
+    : null;
+
+  const urlVerDiaGoogleCalendar = puedeVerCita
+    ? construirUrlVistaDiaGoogleCalendar(candidato.fechaCita)
+    : null;
 
   return (
     <div className="page-container form-shell">
@@ -464,18 +481,30 @@ export default function CandidatoDetalle() {
                     <dt>Hora de entrevista agendada</dt>
                     <dd>{obtenerEtiquetaBloque(candidato.horaCita)}</dd>
                   </div>
-                  {urlGoogleCalendar && (
+                  {mostrarSeccionCalendar && (
                     <div className="detail-item">
                       <dt>Google Calendar</dt>
-                      <dd>
-                        <a
-                          href={urlGoogleCalendar}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn btn-secondary btn-small"
-                        >
-                          Ver cita en Google Calendar
-                        </a>
+                      <dd style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        {urlAgendarGoogleCalendar && (
+                          <a
+                            href={urlAgendarGoogleCalendar}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-primary btn-small"
+                          >
+                            Agendar cita en Google Calendar
+                          </a>
+                        )}
+                        {urlVerDiaGoogleCalendar && (
+                          <a
+                            href={urlVerDiaGoogleCalendar}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-secondary btn-small"
+                          >
+                            Ver cita en Google Calendar
+                          </a>
+                        )}
                       </dd>
                     </div>
                   )}
