@@ -198,12 +198,12 @@ public class AutenticacionController {
 
     @Operation(
             summary = "Registrar nueva cuenta con verificación por correo",
-            description = "Crea una cuenta en estado pendiente y envía un código OTP de 6 dígitos por SMTP. Bloquea la autoasignación libre de roles internos sin código de invitación."
+            description = "Crea una cuenta en estado pendiente y envía un código OTP de 6 dígitos por SMTP. Si `AQUACHILE_INVITE_CODE` está configurado, exige código de invitación para roles internos."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Usuario registrado y código de verificación enviado"),
             @ApiResponse(responseCode = "400", description = "Datos incompletos o contraseña menor a 6 caracteres"),
-            @ApiResponse(responseCode = "403", description = "Intento no autorizado de asignar rol privilegiado"),
+            @ApiResponse(responseCode = "403", description = "Código de invitación inválido para rol privilegiado"),
             @ApiResponse(responseCode = "409", description = "Correo o nombre de usuario ya registrado"),
             @ApiResponse(responseCode = "502", description = "Error al enviar correo SMTP")
     })
@@ -228,9 +228,9 @@ public class AutenticacionController {
             if (!ROLES_INTERNOS.contains(rolSolicitado)) {
                 return ResponseEntity.badRequest().body(Map.of("error", "Rol no reconocido."));
             }
-            if (this.inviteCode.isEmpty() || !this.inviteCode.equals(codigoInvitacionRecibido)) {
+            if (!this.inviteCode.isEmpty() && !this.inviteCode.equals(codigoInvitacionRecibido)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                        "error", "No está permitido seleccionar roles internos privilegiados desde el registro público."
+                        "error", "Código de invitación inválido para asignar roles internos privilegiados."
                 ));
             }
             rolAsignado = rolSolicitado;
