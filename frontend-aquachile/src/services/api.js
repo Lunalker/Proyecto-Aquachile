@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // Todas las solicitudes deben pasar por esta instancia (cookie HttpOnly JWT + CSRF).
 const api = axios.create({
-    baseURL: 'http://localhost:8080/api',
+    baseURL: (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api').replace(/\/$/, ''),
     withCredentials: true,
     timeout: 120000,
 });

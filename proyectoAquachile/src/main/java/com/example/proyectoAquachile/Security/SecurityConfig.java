@@ -1,6 +1,7 @@
 package com.example.proyectoAquachile.Security;
 
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -24,6 +25,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -37,6 +39,9 @@ public class SecurityConfig {
             "/api/auth/reenviar-codigo",
             "/api/postulaciones/publicas"
     );
+
+    @Value("${aquachile.cors.allowed-origins:http://localhost:5173,http://localhost:5174}")
+    private String allowedOriginsRaw;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -64,7 +69,8 @@ public class SecurityConfig {
                     || path.equals("/api/auth/registro")
                     || path.equals("/api/auth/verificar-codigo")
                     || path.equals("/api/auth/reenviar-codigo")
-                    || path.equals("/api/auth/csrf")) {
+                    || path.equals("/api/auth/csrf")
+                    || path.equals("/actuator/health")) {
                 return null;
             }
             return resolverBase.resolve(request);
@@ -101,7 +107,6 @@ public class SecurityConfig {
                         .withObjectPostProcessor(new ObjectPostProcessor<CsrfFilter>() {
                             @Override
                             public <O extends CsrfFilter> O postProcess(O filter) {
-                                // Mantiene protección CSRF activa incluso cuando el JWT llega en cookie HttpOnly
                                 filter.setRequireCsrfProtectionMatcher(request -> {
                                     String method = request.getMethod();
                                     if ("GET".equals(method) || "HEAD".equals(method)
@@ -121,6 +126,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+
+                        // Health check mínimo para Railway
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 
                         // Autenticación pública, CSRF y documentación OpenAPI / Swagger UI
                         .requestMatchers(
@@ -148,7 +156,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/ofertas/*").hasRole("ANALISTA")
                         .requestMatchers(HttpMethod.PATCH, "/api/ofertas/*/publicar", "/api/ofertas/*/despublicar").hasRole("ANALISTA")
 
-                        // Reglas específicas de IA y revisión humana (por postulación y heredadas por candidato/solicitud)
+                        // Reglas específicas de IA y revisión humana
                         .requestMatchers(HttpMethod.POST, "/api/postulaciones/*/analizar-ia").hasRole("ANALISTA")
                         .requestMatchers(HttpMethod.PUT, "/api/postulaciones/*/validar").hasRole("ANALISTA")
                         .requestMatchers(HttpMethod.POST, "/api/documentos/candidatos/*/analizar-ia").hasRole("ANALISTA")
@@ -191,11 +199,17 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> origenes = Arrays.stream(allowedOriginsRaw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty() && !"*".equals(s))
+                .toList();
+
         CorsConfiguration cors = new CorsConfiguration();
-        cors.setAllowedOrigins(List.of("http://localhost:5173", "http://localhost:5174"));
+        cors.setAllowedOrigins(origenes);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Content-Type", "X-CSRF-TOKEN", "X-XSRF-TOKEN", "Accept"));
         cors.setAllowCredentials(true);
+
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
         return source;

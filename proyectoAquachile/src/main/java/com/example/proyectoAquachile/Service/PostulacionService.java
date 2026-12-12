@@ -10,6 +10,8 @@ import com.example.proyectoAquachile.Repository.OfertaLaboralRepository;
 import com.example.proyectoAquachile.Repository.PostulacionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,22 +35,33 @@ public class PostulacionService {
 
     private static final Logger log = LoggerFactory.getLogger(PostulacionService.class);
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
-    private static final Path DIRECTORIO_BASE_STORAGE = Paths.get("storage-cv").toAbsolutePath().normalize();
 
+    private final Path directorioBaseStorage;
     private final OfertaLaboralRepository ofertaRepository;
     private final CandidatoRepository candidatoRepository;
     private final PostulacionRepository postulacionRepository;
     private final DocumentoPostulacionRepository documentoPostulacionRepository;
+
+    @Autowired
+    public PostulacionService(
+            OfertaLaboralRepository ofertaRepository,
+            CandidatoRepository candidatoRepository,
+            PostulacionRepository postulacionRepository,
+            DocumentoPostulacionRepository documentoPostulacionRepository,
+            @Value("${aquachile.storage.dir:storage-cv}") String storageDir) {
+        this.ofertaRepository = ofertaRepository;
+        this.candidatoRepository = candidatoRepository;
+        this.postulacionRepository = postulacionRepository;
+        this.documentoPostulacionRepository = documentoPostulacionRepository;
+        this.directorioBaseStorage = Paths.get(storageDir).toAbsolutePath().normalize();
+    }
 
     public PostulacionService(
             OfertaLaboralRepository ofertaRepository,
             CandidatoRepository candidatoRepository,
             PostulacionRepository postulacionRepository,
             DocumentoPostulacionRepository documentoPostulacionRepository) {
-        this.ofertaRepository = ofertaRepository;
-        this.candidatoRepository = candidatoRepository;
-        this.postulacionRepository = postulacionRepository;
-        this.documentoPostulacionRepository = documentoPostulacionRepository;
+        this(ofertaRepository, candidatoRepository, postulacionRepository, documentoPostulacionRepository, "storage-cv");
     }
 
     public record DatosPostulantePublico(
@@ -190,8 +203,8 @@ public class PostulacionService {
 
     private void persistirEnCarpetaPrivada(String nombreContenedor, String nombreArchivo, byte[] contenido) {
         try {
-            Path carpetaPostulante = DIRECTORIO_BASE_STORAGE.resolve(nombreContenedor).normalize();
-            if (!carpetaPostulante.startsWith(DIRECTORIO_BASE_STORAGE)) {
+            Path carpetaPostulante = this.directorioBaseStorage.resolve(nombreContenedor).normalize();
+            if (!carpetaPostulante.startsWith(this.directorioBaseStorage)) {
                 throw new SecurityException("Ruta de contenedor fuera del directorio privado permitido.");
             }
             Files.createDirectories(carpetaPostulante);

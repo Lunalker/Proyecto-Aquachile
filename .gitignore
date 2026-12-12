@@ -24,3 +24,10 @@ dist/
 # Documentos reales o pruebas locales
 *.xlsx
 *.xls
+
+
+proyectoAquachile/storage-cv/
+proyectoAquachile/target/
+frontend-aquachile/dist/
+portal-postulantes-aquachile/dist/
+backups/
