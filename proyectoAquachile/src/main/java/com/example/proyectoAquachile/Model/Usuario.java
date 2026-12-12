@@ -38,6 +38,10 @@ public class Usuario {
     @Column(name = "token_version", nullable = false)
     private Long tokenVersion = 0L;
 
+    /** Preferencia persistente del tutorial interno; Hibernate la incorpora con valor inicial false. */
+    @Column(name = "tutorial_especialistas_completado", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private boolean tutorialEspecialistasCompletado = false;
+
     public Usuario() {}
 
     public void incrementarTokenVersion() {
@@ -73,4 +77,7 @@ public class Usuario {
 
     public Long getTokenVersion() { return tokenVersion == null ? 0L : tokenVersion; }
     public void setTokenVersion(Long tokenVersion) { this.tokenVersion = tokenVersion == null ? 0L : tokenVersion; }
+
+    public boolean isTutorialEspecialistasCompletado() { return tutorialEspecialistasCompletado; }
+    public void setTutorialEspecialistasCompletado(boolean completado) { this.tutorialEspecialistasCompletado = completado; }
 }

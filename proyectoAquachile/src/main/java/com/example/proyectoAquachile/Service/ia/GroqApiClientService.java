@@ -27,9 +27,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Cliente HTTP resiliente multi-proveedor (Google Gemini / Groq / OpenAI-compatible)
- * con autodescubrimiento de modelos activos (/models), Structured Outputs (JSON Schema estricto),
- * control de latencia (reasoning_effort: low) y fallback automático.
+ * Cliente HTTP resiliente multi-proveedor (Google Gemini Nativo / Groq / OpenAI-compatible)
+ * con autodescubrimiento de modelos activos, Structured Outputs (JSON Schema estricto)
+ * y fallback automático.
  */
 @Service
 public class GroqApiClientService {
@@ -39,7 +39,7 @@ public class GroqApiClientService {
     @Value("${groq.api.key:}")
     private String apiKey;
 
-    @Value("${groq.api.url:https://generativelanguage.googleapis.com/v1beta/openai/chat/completions}")
+    @Value("${groq.api.url:https://generativelanguage.googleapis.com/v1beta/models}")
     private String apiUrl;
 
     @Value("${groq.api.model:gemini-3-flash-preview,gemini-2.5-flash-lite,gemini-3.1-flash-lite-preview}")
@@ -68,7 +68,7 @@ public class GroqApiClientService {
     private record ProveedorConfig(String url, String key, String model) {}
 
     public GroqApiClientService(ObjectMapper objectMapper) {
-        this(objectMapper, 8_000, 25_000);
+        this(objectMapper, 8_000, 35_000);
     }
 
     @Autowired
@@ -78,8 +78,7 @@ public class GroqApiClientService {
             @Value("${aquachile.ia.groq.read-timeout-ms:60000}") int readTimeoutMs) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(Math.max(1_000, Math.min(connectTimeoutMs, 10_000))));
-        // Máximo 25s por intento individual para poder saltar a respaldo antes de que corte el navegador
-        factory.setReadTimeout(Duration.ofMillis(Math.max(10_000, Math.min(readTimeoutMs, 25_000))));
+        factory.setReadTimeout(Duration.ofMillis(Math.max(10_000, Math.min(readTimeoutMs, 35_000))));
         this.restClient = RestClient.builder().requestFactory(factory).build();
         this.objectMapper = objectMapper;
     }
@@ -191,36 +190,68 @@ public class GroqApiClientService {
         }
     }
 
-    private void descubrirModelosEnProveedor(String chatCompletionsUrl, String key) {
-        String host = extraerHost(chatCompletionsUrl);
-        String modelsUrl = chatCompletionsUrl.endsWith("/chat/completions")
-                ? chatCompletionsUrl.substring(0, chatCompletionsUrl.length() - "/chat/completions".length()) + "/models"
-                : null;
-        if (modelsUrl == null) {
+    private boolean esGeminiNativo(String url) {
+        if (url == null) return false;
+        String lower = url.toLowerCase(Locale.ROOT);
+        return lower.contains("generativelanguage.googleapis.com") && !lower.contains("/openai");
+    }
+
+    private void descubrirModelosEnProveedor(String baseUrl, String key) {
+        String host = extraerHost(baseUrl);
+        boolean geminiNativo = esGeminiNativo(baseUrl);
+
+        String modelsUrl;
+        if (geminiNativo) {
+            modelsUrl = baseUrl.replaceAll("/+$", "");
+            if (modelsUrl.contains(":")) {
+                int idx = modelsUrl.lastIndexOf('/');
+                modelsUrl = idx > 0 ? modelsUrl.substring(0, idx) : modelsUrl;
+            }
+        } else if (baseUrl.endsWith("/chat/completions")) {
+            modelsUrl = baseUrl.substring(0, baseUrl.length() - "/chat/completions".length()) + "/models";
+        } else {
             return;
         }
 
         try {
-            String raw = restClient.get()
-                    .uri(modelsUrl)
-                    .header("Authorization", "Bearer " + key)
-                    .retrieve()
-                    .body(String.class);
+            RestClient.RequestHeadersSpec<?> req = restClient.get().uri(modelsUrl);
+            if (geminiNativo) {
+                req = req.header("x-goog-api-key", key);
+            } else {
+                req = req.header("Authorization", "Bearer " + key);
+            }
 
+            String raw = req.retrieve().body(String.class);
             if (raw == null || raw.isBlank()) {
                 return;
             }
 
             JsonNode root = objectMapper.readTree(raw);
-            JsonNode data = root.path("data");
-            if (!data.isArray()) {
+            JsonNode lista = geminiNativo ? root.path("models") : root.path("data");
+            if (!lista.isArray()) {
                 return;
             }
 
             boolean esGoogle = host.contains("googleapis.com");
             List<String> candidatos = new ArrayList<>();
-            for (JsonNode item : data) {
-                String id = item.path("id").asText("").trim();
+            for (JsonNode item : lista) {
+                if (geminiNativo) {
+                    JsonNode metodos = item.path("supportedGenerationMethods");
+                    if (metodos.isArray()) {
+                        boolean soportaGenerateContent = false;
+                        for (JsonNode m : metodos) {
+                            if ("generateContent".equals(m.asText(""))) {
+                                soportaGenerateContent = true;
+                                break;
+                            }
+                        }
+                        if (!soportaGenerateContent) {
+                            continue;
+                        }
+                    }
+                }
+
+                String id = item.path(geminiNativo ? "name" : "id").asText("").trim();
                 if (id.startsWith("models/")) {
                     id = id.substring("models/".length());
                 }
@@ -346,55 +377,13 @@ public class GroqApiClientService {
             Map<String, Object> responseFormat,
             int maxTokens) {
 
-        boolean esGoogle = proveedor.url().contains("googleapis.com");
-        String modelLower = proveedor.model().toLowerCase(Locale.ROOT);
-
-        Map<String, Object> requestBody = new LinkedHashMap<>();
-        requestBody.put("model", proveedor.model());
-        requestBody.put("temperature", 0.1);
-        if (esGoogle) {
-            requestBody.put("max_tokens", maxTokens);
-            if (modelLower.contains("2.5") || modelLower.contains("3") || modelLower.contains("thinking")) {
-                requestBody.put("reasoning_effort", "low");
-            }
-        } else {
-            requestBody.put("max_completion_tokens", maxTokens);
-        }
-        requestBody.put("response_format", responseFormat);
-        requestBody.put("messages", List.of(
-                Map.of("role", "system", "content", systemPrompt),
-                Map.of("role", "user", "content", userPrompt)
-        ));
+        boolean geminiNativo = esGeminiNativo(proveedor.url());
 
         try {
-            String rawResponse = restClient.post()
-                    .uri(proveedor.url())
-                    .header("Authorization", "Bearer " + proveedor.key())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(String.class);
-
-            if (rawResponse == null || rawResponse.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                        "El proveedor de IA devolvió una respuesta HTTP vacía.");
+            if (geminiNativo) {
+                return ejecutarLlamadaGeminiNativo(proveedor, systemPrompt, userPrompt, responseFormat, maxTokens);
             }
-
-            JsonNode root = objectMapper.readTree(rawResponse);
-            JsonNode choice = root.path("choices").path(0);
-            String finishReason = choice.path("finish_reason").asText("");
-            if ("length".equalsIgnoreCase(finishReason)) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                        "La respuesta del modelo de IA quedó truncada por límite de tokens.");
-            }
-
-            String texto = choice.path("message").path("content").asText("");
-            if (texto.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                        "El proveedor de IA no generó contenido estructurado.");
-            }
-
-            return extraerObjetoJson(texto);
+            return ejecutarLlamadaOpenAiCompatible(proveedor, systemPrompt, userPrompt, responseFormat, maxTokens);
 
         } catch (ModeloNoDisponibleException | LimiteCuotaException | ResponseStatusException e) {
             throw e;
@@ -424,6 +413,149 @@ public class GroqApiClientService {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "Error inesperado de comunicación con el servicio externo de IA.");
         }
+    }
+
+    private String ejecutarLlamadaGeminiNativo(
+            ProveedorConfig proveedor,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> responseFormat,
+            int maxTokens) throws Exception {
+
+        String baseLimpia = proveedor.url().trim().replaceAll("/+$", "");
+        String endpointNativo = baseLimpia.endsWith(":generateContent")
+                ? baseLimpia
+                : baseLimpia + "/" + proveedor.model() + ":generateContent";
+
+        Object schemaObj = null;
+        if (responseFormat != null && responseFormat.get("json_schema") instanceof Map<?, ?> jsonSchemaMap) {
+            schemaObj = jsonSchemaMap.get("schema");
+        }
+
+        Map<String, Object> generationConfig = new LinkedHashMap<>();
+        generationConfig.put("temperature", 0.1);
+        generationConfig.put("maxOutputTokens", maxTokens);
+        generationConfig.put("responseMimeType", "application/json");
+        if (schemaObj != null) {
+            generationConfig.put("responseJsonSchema", schemaObj);
+        }
+
+        Map<String, Object> requestBody = new LinkedHashMap<>();
+        if (systemPrompt != null && !systemPrompt.isBlank()) {
+            requestBody.put("systemInstruction", Map.of(
+                    "parts", List.of(Map.of("text", systemPrompt))
+            ));
+        }
+        requestBody.put("contents", List.of(
+                Map.of(
+                        "role", "user",
+                        "parts", List.of(Map.of("text", userPrompt))
+                )
+        ));
+        requestBody.put("generationConfig", generationConfig);
+
+        String rawResponse = restClient.post()
+                .uri(endpointNativo)
+                .header("x-goog-api-key", proveedor.key())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(requestBody)
+                .retrieve()
+                .body(String.class);
+
+        if (rawResponse == null || rawResponse.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "El proveedor de IA devolvió una respuesta HTTP vacía.");
+        }
+
+        JsonNode root = objectMapper.readTree(rawResponse);
+        JsonNode candidate = root.path("candidates").path(0);
+        String finishReason = candidate.path("finishReason").asText("");
+        if ("MAX_TOKENS".equalsIgnoreCase(finishReason)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "La respuesta del modelo de IA quedó truncada por límite de tokens.");
+        }
+        if ("SAFETY".equalsIgnoreCase(finishReason) || "RECITATION".equalsIgnoreCase(finishReason)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "El modelo de IA bloqueó la respuesta por políticas de contenido (" + finishReason + ").");
+        }
+
+        JsonNode parts = candidate.path("content").path("parts");
+        StringBuilder sb = new StringBuilder();
+        if (parts.isArray()) {
+            for (JsonNode part : parts) {
+                if (!part.path("thought").asBoolean(false)) {
+                    String partText = part.path("text").asText("");
+                    if (!partText.isBlank()) {
+                        sb.append(partText);
+                    }
+                }
+            }
+        }
+
+        String texto = sb.toString().trim();
+        if (texto.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "El proveedor de IA no generó contenido estructurado.");
+        }
+
+        return extraerObjetoJson(texto);
+    }
+
+    private String ejecutarLlamadaOpenAiCompatible(
+            ProveedorConfig proveedor,
+            String systemPrompt,
+            String userPrompt,
+            Map<String, Object> responseFormat,
+            int maxTokens) throws Exception {
+
+        boolean esGoogle = proveedor.url().contains("googleapis.com");
+        String modelLower = proveedor.model().toLowerCase(Locale.ROOT);
+
+        Map<String, Object> requestBody = new LinkedHashMap<>();
+        requestBody.put("model", proveedor.model());
+        requestBody.put("temperature", 0.1);
+        if (esGoogle) {
+            requestBody.put("max_tokens", maxTokens);
+            if (modelLower.contains("2.5") || modelLower.contains("3") || modelLower.contains("thinking")) {
+                requestBody.put("reasoning_effort", "low");
+            }
+        } else {
+            requestBody.put("max_completion_tokens", maxTokens);
+        }
+        requestBody.put("response_format", responseFormat);
+        requestBody.put("messages", List.of(
+                Map.of("role", "system", "content", systemPrompt),
+                Map.of("role", "user", "content", userPrompt)
+        ));
+
+        String rawResponse = restClient.post()
+                .uri(proveedor.url())
+                .header("Authorization", "Bearer " + proveedor.key())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(requestBody)
+                .retrieve()
+                .body(String.class);
+
+        if (rawResponse == null || rawResponse.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "El proveedor de IA devolvió una respuesta HTTP vacía.");
+        }
+
+        JsonNode root = objectMapper.readTree(rawResponse);
+        JsonNode choice = root.path("choices").path(0);
+        String finishReason = choice.path("finish_reason").asText("");
+        if ("length".equalsIgnoreCase(finishReason)) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "La respuesta del modelo de IA quedó truncada por límite de tokens.");
+        }
+
+        String texto = choice.path("message").path("content").asText("");
+        if (texto.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "El proveedor de IA no generó contenido estructurado.");
+        }
+
+        return extraerObjetoJson(texto);
     }
 
     private String limpiarClave(String raw) {
