@@ -20,10 +20,12 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -54,7 +56,7 @@ public class GroqApiClientService {
     @Value("${groq.fallback.model:meta-llama/llama-4-scout-17b-16e-instruct,llama-3.3-70b-versatile}")
     private String fallbackApiModel;
 
-    @Value("${aquachile.ia.groq.max-completion-tokens:6144}")
+    @Value("${aquachile.ia.groq.max-completion-tokens:8192}")
     private int maxCompletionTokens;
 
     @Value("${aquachile.ia.groq.max-reintentos:1}")
@@ -65,20 +67,25 @@ public class GroqApiClientService {
     private final Map<String, List<String>> modelosDescubiertosPorHost = new ConcurrentHashMap<>();
     private volatile String ultimoModeloEfectivo;
 
+    private enum TipoSchema {
+        ANALISIS_CV,
+        PREGUNTAS
+    }
+
     private record ProveedorConfig(String url, String key, String model) {}
 
     public GroqApiClientService(ObjectMapper objectMapper) {
-        this(objectMapper, 8_000, 35_000);
+        this(objectMapper, 10_000, 60_000);
     }
 
     @Autowired
     public GroqApiClientService(
             ObjectMapper objectMapper,
-            @Value("${aquachile.ia.groq.connect-timeout-ms:8000}") int connectTimeoutMs,
+            @Value("${aquachile.ia.groq.connect-timeout-ms:10000}") int connectTimeoutMs,
             @Value("${aquachile.ia.groq.read-timeout-ms:60000}") int readTimeoutMs) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofMillis(Math.max(1_000, Math.min(connectTimeoutMs, 10_000))));
-        factory.setReadTimeout(Duration.ofMillis(Math.max(10_000, Math.min(readTimeoutMs, 35_000))));
+        factory.setConnectTimeout(Duration.ofMillis(Math.max(1_000, Math.min(connectTimeoutMs, 15_000))));
+        factory.setReadTimeout(Duration.ofMillis(Math.max(10_000, Math.min(readTimeoutMs, 60_000))));
         this.restClient = RestClient.builder().requestFactory(factory).build();
         this.objectMapper = objectMapper;
     }
@@ -115,34 +122,19 @@ public class GroqApiClientService {
 
     public void validarConfiguracion() {
         if (construirCadenaProveedores().isEmpty()) {
+            System.err.println("[IA CONFIG] Solicitud rechazada (503): GEMINI_API_KEY y GROQ_API_KEY están vacías en el entorno activo.");
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "El servicio de IA no está configurado (falta GEMINI_API_KEY o GROQ_API_KEY en .env).");
+                    "El servicio de IA no está configurado (falta GEMINI_API_KEY o GROQ_API_KEY en el entorno).");
         }
     }
 
     public String ejecutarAnalisisEstructurado(String systemPrompt, String userPrompt) {
-        Map<String, Object> responseFormat = Map.of(
-                "type", "json_schema",
-                "json_schema", Map.of(
-                        "name", "analisis_cv_aquachile",
-                        "strict", true,
-                        "schema", construirSchemaAnalisisCv()
-                )
-        );
-        int limiteTokens = Math.max(4096, maxCompletionTokens);
-        return enviarConFallbackYReintentos(systemPrompt, userPrompt, responseFormat, limiteTokens);
+        int limiteTokens = Math.max(8192, maxCompletionTokens);
+        return enviarConFallbackYReintentos(systemPrompt, userPrompt, TipoSchema.ANALISIS_CV, limiteTokens);
     }
 
     public String ejecutarPreguntasEstructuradas(String systemPrompt, String userPrompt) {
-        Map<String, Object> responseFormat = Map.of(
-                "type", "json_schema",
-                "json_schema", Map.of(
-                        "name", "preguntas_apoyo_aquachile",
-                        "strict", true,
-                        "schema", construirSchemaPreguntas()
-                )
-        );
-        return enviarConFallbackYReintentos(systemPrompt, userPrompt, responseFormat, 2048);
+        return enviarConFallbackYReintentos(systemPrompt, userPrompt, TipoSchema.PREGUNTAS, 2048);
     }
 
     private List<ProveedorConfig> construirCadenaProveedores() {
@@ -301,7 +293,7 @@ public class GroqApiClientService {
     private String enviarConFallbackYReintentos(
             String systemPrompt,
             String userPrompt,
-            Map<String, Object> responseFormat,
+            TipoSchema tipoSchema,
             int maxTokens) {
 
         String clavePrincipal = limpiarClave(apiKey);
@@ -312,33 +304,45 @@ public class GroqApiClientService {
 
         List<ProveedorConfig> proveedores = construirCadenaProveedores();
         if (proveedores.isEmpty()) {
+            System.err.println("[IA CONFIG] Solicitud rechazada (503): GEMINI_API_KEY y GROQ_API_KEY están vacías en el entorno activo.");
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "El servicio de IA no está configurado (falta GEMINI_API_KEY o GROQ_API_KEY en .env).");
+                    "El servicio de IA no está configurado (falta GEMINI_API_KEY o GROQ_API_KEY en el entorno).");
         }
 
         int reintentosMax = Math.max(0, Math.min(maxReintentosPorProveedor, 1));
         ResponseStatusException ultimoError = null;
+        Set<String> hostsConErrorAuth = new HashSet<>();
 
         for (int pIdx = 0; pIdx < proveedores.size(); pIdx++) {
             ProveedorConfig proveedor = proveedores.get(pIdx);
+            String hostActual = extraerHost(proveedor.url());
+            if (hostsConErrorAuth.contains(hostActual)) {
+                continue;
+            }
             boolean haySiguienteProveedor = pIdx < proveedores.size() - 1;
 
             for (int intento = 0; intento <= reintentosMax; intento++) {
                 long inicioMs = System.currentTimeMillis();
-                System.out.println("[IA CALL] Intentando modelo '" + proveedor.model() + "' en " + extraerHost(proveedor.url()) + "...");
+                System.out.println("[IA CALL] Intentando modelo '" + proveedor.model() + "' en " + hostActual + "...");
                 try {
-                    String resultado = ejecutarLlamadaUnica(proveedor, systemPrompt, userPrompt, responseFormat, maxTokens);
+                    String resultado = ejecutarLlamadaUnica(proveedor, systemPrompt, userPrompt, tipoSchema, maxTokens);
                     long duracionMs = System.currentTimeMillis() - inicioMs;
                     System.out.println("[IA CALL] OK con '" + proveedor.model() + "' en " + duracionMs + " ms.");
                     this.ultimoModeloEfectivo = proveedor.model();
                     return resultado;
+                } catch (AutenticacionProveedorException authEx) {
+                    System.err.println("[IA CALL] Error de autenticación en " + hostActual + ": " + authEx.getMessage());
+                    hostsConErrorAuth.add(hostActual);
+                    ultimoError = new ResponseStatusException(HttpStatus.BAD_GATEWAY, authEx.getMessage());
+                    break;
                 } catch (ModeloNoDisponibleException notFoundEx) {
                     System.err.println("[IA CALL] Saltando '" + proveedor.model() + "' (" + notFoundEx.getMessage() + ")");
                     ultimoError = new ResponseStatusException(HttpStatus.BAD_GATEWAY, notFoundEx.getMessage());
                     break;
                 } catch (LimiteCuotaException rateEx) {
+                    System.err.println("[IA CALL] Límite de cuota (429) en '" + proveedor.model() + "' (" + hostActual + ")");
                     ultimoError = new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                            "Se alcanzó temporalmente el límite de solicitudes de la API de IA (" + extraerHost(proveedor.url()) + "). Intenta nuevamente en unos segundos.");
+                            "Se alcanzó temporalmente el límite de solicitudes de la API de IA (" + hostActual + "). Intenta nuevamente en unos segundos.");
                     if (haySiguienteProveedor) {
                         break;
                     }
@@ -374,18 +378,18 @@ public class GroqApiClientService {
             ProveedorConfig proveedor,
             String systemPrompt,
             String userPrompt,
-            Map<String, Object> responseFormat,
+            TipoSchema tipoSchema,
             int maxTokens) {
 
         boolean geminiNativo = esGeminiNativo(proveedor.url());
 
         try {
             if (geminiNativo) {
-                return ejecutarLlamadaGeminiNativo(proveedor, systemPrompt, userPrompt, responseFormat, maxTokens);
+                return ejecutarLlamadaGeminiNativo(proveedor, systemPrompt, userPrompt, tipoSchema, maxTokens);
             }
-            return ejecutarLlamadaOpenAiCompatible(proveedor, systemPrompt, userPrompt, responseFormat, maxTokens);
+            return ejecutarLlamadaOpenAiCompatible(proveedor, systemPrompt, userPrompt, tipoSchema, maxTokens);
 
-        } catch (ModeloNoDisponibleException | LimiteCuotaException | ResponseStatusException e) {
+        } catch (AutenticacionProveedorException | ModeloNoDisponibleException | LimiteCuotaException | ResponseStatusException e) {
             throw e;
         } catch (HttpClientErrorException.BadRequest e) {
             String detalle = extraerMensajeErrorProveedor(e.getResponseBodyAsString());
@@ -394,8 +398,9 @@ public class GroqApiClientService {
             );
         } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden e) {
             String detalle = extraerMensajeErrorProveedor(e.getResponseBodyAsString());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Credenciales o permisos rechazados por " + extraerHost(proveedor.url()) + " (HTTP " + e.getStatusCode().value() + "): " + detalle);
+            throw new AutenticacionProveedorException(
+                    "Credenciales o permisos rechazados por " + extraerHost(proveedor.url()) + " (HTTP " + e.getStatusCode().value() + "): " + detalle
+            );
         } catch (HttpClientErrorException.NotFound e) {
             throw new ModeloNoDisponibleException(
                     "HTTP 404: '" + proveedor.model() + "' no disponible en " + extraerHost(proveedor.url())
@@ -411,7 +416,7 @@ public class GroqApiClientService {
                     "Tiempo de espera agotado al comunicarse con " + extraerHost(proveedor.url()) + ".");
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Error inesperado de comunicación con el servicio externo de IA.");
+                    "Error inesperado de comunicación con el servicio externo de IA: " + e.getMessage());
         }
     }
 
@@ -419,7 +424,7 @@ public class GroqApiClientService {
             ProveedorConfig proveedor,
             String systemPrompt,
             String userPrompt,
-            Map<String, Object> responseFormat,
+            TipoSchema tipoSchema,
             int maxTokens) throws Exception {
 
         String baseLimpia = proveedor.url().trim().replaceAll("/+$", "");
@@ -427,18 +432,15 @@ public class GroqApiClientService {
                 ? baseLimpia
                 : baseLimpia + "/" + proveedor.model() + ":generateContent";
 
-        Object schemaObj = null;
-        if (responseFormat != null && responseFormat.get("json_schema") instanceof Map<?, ?> jsonSchemaMap) {
-            schemaObj = jsonSchemaMap.get("schema");
-        }
+        Object schemaObj = (tipoSchema == TipoSchema.ANALISIS_CV)
+                ? construirSchemaAnalisisCv(true)
+                : construirSchemaPreguntas();
 
         Map<String, Object> generationConfig = new LinkedHashMap<>();
         generationConfig.put("temperature", 0.1);
         generationConfig.put("maxOutputTokens", maxTokens);
         generationConfig.put("responseMimeType", "application/json");
-        if (schemaObj != null) {
-            generationConfig.put("responseJsonSchema", schemaObj);
-        }
+        generationConfig.put("responseJsonSchema", schemaObj);
 
         Map<String, Object> requestBody = new LinkedHashMap<>();
         if (systemPrompt != null && !systemPrompt.isBlank()) {
@@ -505,11 +507,20 @@ public class GroqApiClientService {
             ProveedorConfig proveedor,
             String systemPrompt,
             String userPrompt,
-            Map<String, Object> responseFormat,
+            TipoSchema tipoSchema,
             int maxTokens) throws Exception {
 
         boolean esGoogle = proveedor.url().contains("googleapis.com");
         String modelLower = proveedor.model().toLowerCase(Locale.ROOT);
+
+        Map<String, Object> responseFormat = Map.of(
+                "type", "json_schema",
+                "json_schema", Map.of(
+                        "name", tipoSchema == TipoSchema.ANALISIS_CV ? "analisis_cv_aquachile" : "preguntas_apoyo_aquachile",
+                        "strict", true,
+                        "schema", tipoSchema == TipoSchema.ANALISIS_CV ? construirSchemaAnalisisCv(false) : construirSchemaPreguntas()
+                )
+        );
 
         Map<String, Object> requestBody = new LinkedHashMap<>();
         requestBody.put("model", proveedor.model());
@@ -628,6 +639,12 @@ public class GroqApiClientService {
         }
     }
 
+    private static class AutenticacionProveedorException extends RuntimeException {
+        AutenticacionProveedorException(String message) {
+            super(message);
+        }
+    }
+
     private static class ModeloNoDisponibleException extends RuntimeException {
         ModeloNoDisponibleException(String message) {
             super(message);
@@ -652,13 +669,17 @@ public class GroqApiClientService {
         return limpio;
     }
 
-    private Map<String, Object> schemaEvidencia() {
+    private Map<String, Object> schemaEvidencia(boolean geminiNativo) {
+        Map<String, Object> paginaSchema = geminiNativo
+                ? Map.of("type", "integer", "nullable", true)
+                : Map.of("type", List.of("integer", "null"));
+
         return Map.of(
                 "type", "object",
                 "additionalProperties", false,
                 "required", List.of("pagina", "fragmento", "tipoAntecedente", "estadoVerificacion"),
                 "properties", Map.of(
-                        "pagina", Map.of("type", List.of("integer", "null")),
+                        "pagina", paginaSchema,
                         "fragmento", Map.of("type", "string"),
                         "tipoAntecedente", Map.of("type", "string"),
                         "estadoVerificacion", Map.of("type", "string")
@@ -666,7 +687,7 @@ public class GroqApiClientService {
         );
     }
 
-    private Map<String, Object> construirSchemaAnalisisCv() {
+    private Map<String, Object> construirSchemaAnalisisCv(boolean geminiNativo) {
         Map<String, Object> props = new LinkedHashMap<>();
         props.put("nombreDetectado", Map.of("type", "string"));
         props.put("tituloProfesional", Map.of("type", "string"));
@@ -683,7 +704,7 @@ public class GroqApiClientService {
                                 "institucion", Map.of("type", "string"),
                                 "periodo", Map.of("type", "string"),
                                 "estadoAcademico", Map.of("type", "string"),
-                                "evidencia", schemaEvidencia(),
+                                "evidencia", schemaEvidencia(geminiNativo),
                                 "estadoRevisionItem", Map.of("type", "string")
                         )
                 )
@@ -701,7 +722,7 @@ public class GroqApiClientService {
                                 "periodo", Map.of("type", "string"),
                                 "duracionCalculada", Map.of("type", "string"),
                                 "funciones", Map.of("type", "array", "items", Map.of("type", "string")),
-                                "evidencia", schemaEvidencia(),
+                                "evidencia", schemaEvidencia(geminiNativo),
                                 "estadoRevisionItem", Map.of("type", "string")
                         )
                 )
@@ -716,7 +737,7 @@ public class GroqApiClientService {
                         "properties", Map.of(
                                 "nombre", Map.of("type", "string"),
                                 "contextoUso", Map.of("type", "string"),
-                                "evidencia", schemaEvidencia(),
+                                "evidencia", schemaEvidencia(geminiNativo),
                                 "estadoRevisionItem", Map.of("type", "string")
                         )
                 )
@@ -730,7 +751,7 @@ public class GroqApiClientService {
                         "required", List.of("nombre", "evidencia", "estadoRevisionItem"),
                         "properties", Map.of(
                                 "nombre", Map.of("type", "string"),
-                                "evidencia", schemaEvidencia(),
+                                "evidencia", schemaEvidencia(geminiNativo),
                                 "estadoRevisionItem", Map.of("type", "string")
                         )
                 )
@@ -746,7 +767,7 @@ public class GroqApiClientService {
                                 "nombre", Map.of("type", "string"),
                                 "entidadEmisora", Map.of("type", "string"),
                                 "vigencia", Map.of("type", "string"),
-                                "evidencia", schemaEvidencia(),
+                                "evidencia", schemaEvidencia(geminiNativo),
                                 "estadoRevisionItem", Map.of("type", "string")
                         )
                 )
@@ -760,7 +781,7 @@ public class GroqApiClientService {
         reqProps.put("condicionesEvaluadas", Map.of("type", "array", "items", Map.of("type", "string")));
         reqProps.put("experienciasRelacionadasIndices", Map.of("type", "array", "items", Map.of("type", "integer")));
         reqProps.put("observacionEvidencia", Map.of("type", "string"));
-        reqProps.put("evidencia", schemaEvidencia());
+        reqProps.put("evidencia", schemaEvidencia(geminiNativo));
 
         props.put("matrizRequisitos", Map.of(
                 "type", "array",
