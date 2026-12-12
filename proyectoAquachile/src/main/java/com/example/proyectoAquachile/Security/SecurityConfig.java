@@ -144,6 +144,7 @@ public class SecurityConfig {
                                 "/v3/api-docs.yaml"
                         ).permitAll()
                         .requestMatchers("/api/auth/me", "/api/auth/logout").authenticated()
+                        .requestMatchers("/api/auth/tutorial").hasAnyRole("ANALISTA", "EVALUADOR")
                         .requestMatchers("/api/auth/cuentas-internas", "/api/auth/usuarios/*/rol").hasRole("ANALISTA")
 
                         // Ofertas públicas y carga pública de postulaciones

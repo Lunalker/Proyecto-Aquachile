@@ -3,6 +3,7 @@ import { BrowserRouter, NavLink, Navigate, Outlet, Route, Routes, useLocation } 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import RutaProtegida from './components/RutaProtegida';
 import Icono from './components/Icono';
+import TutorialEspecialistas from './components/TutorialEspecialistas';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import FormularioCandidato from './pages/FormularioCandidato';
@@ -41,6 +42,7 @@ function EntornoPrivado() {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [cerrando, setCerrando] = useState(false);
   const [error, setError] = useState('');
+  const [repetirTutorial, setRepetirTutorial] = useState(0);
   const analista = usuario?.rol === 'ANALISTA';
   const rolNombre = analista ? 'Analista de reclutamiento' : 'Profesional evaluador';
   const links = analista ? [
@@ -88,6 +90,18 @@ function EntornoPrivado() {
           <span className="profile-avatar">{usuario?.usuario?.charAt(0).toUpperCase() || 'U'}</span>
           <span className="sidebar-profile-copy"><strong>{usuario?.usuario}</strong><small>{rolNombre}</small></span>
         </div>
+        <button
+          type="button"
+          className="sidebar-link sidebar-tour-trigger"
+          style={{ border: 0, background: 'transparent', width: '100%', textAlign: 'left' }}
+          onClick={() => {
+            setMenuAbierto(false);
+            setRepetirTutorial((actual) => actual + 1);
+          }}
+        >
+          <Icono nombre="aviso" size={16} />
+          Volver a ver el tutorial
+        </button>
       </div>
       <div className="sidebar-foot">
         <div className="privacy-note"><Icono nombre="escudo" size={17}/><span>Entorno académico seguro<br/><small>Solo datos ficticios</small></span></div>
@@ -112,6 +126,7 @@ function EntornoPrivado() {
       <main id="contenido-principal" className="workspace-main"><Outlet/></main>
       <footer className="workspace-footer">AquaChile · Prototipo académico de gestión psicolaboral <span>Full Stack II · VcM</span></footer>
     </div>
+    <TutorialEspecialistas replayToken={repetirTutorial} />
   </div>;
 }
 
@@ -140,6 +155,7 @@ function AppRutas() {
     <Route path="*" element={<Navigate to={!usuario ? '/login' : usuario.rol === 'EVALUADOR' ? '/solicitudes' : '/'} replace/>}/>
   </Routes>;
 }
+
 export default function App() {
   return <BrowserRouter><AuthProvider><AppRutas/></AuthProvider></BrowserRouter>;
 }
