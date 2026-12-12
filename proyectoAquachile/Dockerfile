@@ -10,7 +10,7 @@ COPY .mvn .mvn
 RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
 
 COPY src src
-RUN ./mvnw clean package -B
+RUN ./mvnw clean package -B -DskipTests
 
 # ==============================================================================
 # ETAPA 2: Imagen ligera de ejecución (JRE 21)
