@@ -44,7 +44,7 @@ public class GroqApiClientService {
     @Value("${groq.api.url:https://generativelanguage.googleapis.com/v1beta/models}")
     private String apiUrl;
 
-    @Value("${groq.api.model:gemini-3-flash-preview,gemini-2.5-flash-lite,gemini-3.1-flash-lite-preview}")
+    @Value("${groq.api.model:gemini-2.5-flash,gemini-2.5-flash-lite,gemini-3-flash-preview,gemini-3.1-flash-lite-preview}")
     private String apiModel;
 
     @Value("${groq.fallback.key:}")
@@ -92,7 +92,13 @@ public class GroqApiClientService {
 
     @PostConstruct
     public void registrarProveedoresActivos() {
-        String clavePrincipal = limpiarClave(apiKey);
+        String clavePrincipal = resolverClaveDesdeEntorno(apiKey, "GEMINI_API_KEY", "GOOGLE_API_KEY");
+        String claveRespaldo = resolverClaveDesdeEntorno(fallbackApiKey, "GROQ_API_KEY");
+
+        System.out.println("[IA CONFIG] Entorno detectado -> GEMINI len=" + clavePrincipal.length()
+                + " | GROQ len=" + claveRespaldo.length()
+                + " | perfil=" + System.getenv().getOrDefault("SPRING_PROFILES_ACTIVE", "default"));
+
         if (!clavePrincipal.isBlank() && apiUrl != null && !apiUrl.isBlank()) {
             descubrirModelosEnProveedor(apiUrl.trim(), clavePrincipal);
         }
@@ -139,7 +145,7 @@ public class GroqApiClientService {
 
     private List<ProveedorConfig> construirCadenaProveedores() {
         List<ProveedorConfig> proveedores = new ArrayList<>();
-        String clavePrincipal = limpiarClave(apiKey);
+        String clavePrincipal = resolverClaveDesdeEntorno(apiKey, "GEMINI_API_KEY", "GOOGLE_API_KEY");
         if (!clavePrincipal.isBlank() && apiUrl != null && !apiUrl.isBlank()) {
             String urlLimpia = apiUrl.trim();
             List<String> descubiertos = modelosDescubiertosPorHost.getOrDefault(extraerHost(urlLimpia), List.of());
@@ -151,7 +157,7 @@ public class GroqApiClientService {
             }
         }
 
-        String claveRespaldo = limpiarClave(fallbackApiKey);
+        String claveRespaldo = resolverClaveDesdeEntorno(fallbackApiKey, "GROQ_API_KEY");
         if (claveRespaldo.isBlank() && !clavePrincipal.isBlank() && mismoHost(apiUrl, fallbackApiUrl)) {
             claveRespaldo = clavePrincipal;
         }
@@ -162,6 +168,34 @@ public class GroqApiClientService {
             agregarModelosCsv(proveedores, fallbackApiUrl.trim(), claveRespaldo, fallbackApiModel);
         }
         return proveedores;
+    }
+
+    private String resolverClaveDesdeEntorno(String valorPropiedad, String... nombresEnv) {
+        String limpia = limpiarClave(valorPropiedad);
+        if (!limpia.isBlank()) {
+            return limpia;
+        }
+        Map<String, String> env = System.getenv();
+        for (String esperado : nombresEnv) {
+            String directo = limpiarClave(env.get(esperado));
+            if (!directo.isBlank()) {
+                return directo;
+            }
+            String propSistema = limpiarClave(System.getProperty(esperado));
+            if (!propSistema.isBlank()) {
+                return propSistema;
+            }
+            for (Map.Entry<String, String> entry : env.entrySet()) {
+                if (entry.getKey() != null && entry.getKey().trim().equalsIgnoreCase(esperado)) {
+                    String porTrim = limpiarClave(entry.getValue());
+                    if (!porTrim.isBlank()) {
+                        System.out.println("[IA CONFIG] Variable '" + entry.getKey() + "' normalizada por espacios en el nombre.");
+                        return porTrim;
+                    }
+                }
+            }
+        }
+        return "";
     }
 
     private void agregarModelosCsv(List<ProveedorConfig> destino, String url, String key, String modelosCsv) {
@@ -283,11 +317,12 @@ public class GroqApiClientService {
 
     private int prioridadModelo(String id) {
         String lower = id.toLowerCase(Locale.ROOT);
-        if (lower.contains("3.1-flash-lite") || lower.contains("3-flash")) return 1;
-        if (lower.contains("flash-lite")) return 2;
-        if (lower.contains("flash") && !lower.contains("2.5-flash-preview")) return 3;
-        if (lower.contains("pro")) return 5;
-        return 4;
+        if (lower.equals("gemini-2.5-flash") || lower.equals("gemini-2.5-flash-lite")) return 1;
+        if (lower.contains("3.1-flash-lite") || lower.contains("3-flash")) return 2;
+        if (lower.contains("flash-lite")) return 3;
+        if (lower.contains("flash") && !lower.contains("2.5-flash-preview")) return 4;
+        if (lower.contains("pro")) return 6;
+        return 5;
     }
 
     private String enviarConFallbackYReintentos(
@@ -296,7 +331,7 @@ public class GroqApiClientService {
             TipoSchema tipoSchema,
             int maxTokens) {
 
-        String clavePrincipal = limpiarClave(apiKey);
+        String clavePrincipal = resolverClaveDesdeEntorno(apiKey, "GEMINI_API_KEY", "GOOGLE_API_KEY");
         if (!clavePrincipal.isBlank() && apiUrl != null && !apiUrl.isBlank()
                 && !modelosDescubiertosPorHost.containsKey(extraerHost(apiUrl.trim()))) {
             descubrirModelosEnProveedor(apiUrl.trim(), clavePrincipal);
