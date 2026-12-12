@@ -53,7 +53,8 @@ public class PostulacionService {
         this.candidatoRepository = candidatoRepository;
         this.postulacionRepository = postulacionRepository;
         this.documentoPostulacionRepository = documentoPostulacionRepository;
-        this.directorioBaseStorage = Paths.get(storageDir).toAbsolutePath().normalize();
+        String rutaEfectiva = (storageDir != null && !storageDir.isBlank()) ? storageDir.trim() : "storage-cv";
+        this.directorioBaseStorage = Paths.get(rutaEfectiva).toAbsolutePath().normalize();
     }
 
     public PostulacionService(

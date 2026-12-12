@@ -33,3 +33,5 @@ ENV AQUACHILE_STORAGE_DIR=/app/storage-cv
 EXPOSE 8080
 
 ENTRYPOINT ["sh", "-c", "java -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -Dserver.port=${PORT} -jar /app/app.jar"]
+
+RUN mvn clean package -DskipTests
