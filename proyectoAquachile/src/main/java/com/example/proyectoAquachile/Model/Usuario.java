@@ -23,7 +23,7 @@ public class Usuario {
     @Column(nullable = false)
     private String password;
 
-    // Valores permitidos internos: "ANALISTA", "EVALUADOR" (o "PENDIENTE" tras registro público sin asignar)
+    // Roles internos: "ANALISTA", "EVALUADOR" y "JEFATURA" (JEFATURA se provisiona solo por configuración); el registro público no puede asignarlo.
     @Column(nullable = false)
     private String rol;
 

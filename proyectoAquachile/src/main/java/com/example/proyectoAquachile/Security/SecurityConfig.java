@@ -145,6 +145,7 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers("/api/auth/me", "/api/auth/logout").authenticated()
                         .requestMatchers("/api/auth/tutorial").hasAnyRole("ANALISTA", "EVALUADOR")
+                        .requestMatchers("/api/jefatura/**").hasRole("JEFATURA")
                         .requestMatchers("/api/auth/cuentas-internas", "/api/auth/usuarios/*/rol").hasRole("ANALISTA")
 
                         // Ofertas públicas y carga pública de postulaciones
@@ -182,6 +183,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/candidatos/**").hasRole("ANALISTA")
                         .requestMatchers(HttpMethod.GET, "/api/solicitudes/**").hasAnyRole("ANALISTA", "EVALUADOR")
                         .requestMatchers(HttpMethod.POST, "/api/solicitudes/**").hasRole("ANALISTA")
+                        .requestMatchers(HttpMethod.PUT, "/api/solicitudes/*/plazo").hasRole("ANALISTA")
+                        .requestMatchers(HttpMethod.PUT, "/api/solicitudes/*/asignacion").hasRole("ANALISTA")
                         .requestMatchers(HttpMethod.PUT, "/api/solicitudes/*/estado").hasRole("EVALUADOR")
                         .requestMatchers(HttpMethod.GET, "/api/evaluaciones/**").hasAnyRole("ANALISTA", "EVALUADOR")
                         .requestMatchers("/api/evaluaciones/**").hasRole("EVALUADOR")

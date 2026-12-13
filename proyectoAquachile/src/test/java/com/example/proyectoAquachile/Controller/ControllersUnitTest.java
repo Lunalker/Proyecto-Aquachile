@@ -82,7 +82,7 @@ class ControllersUnitTest {
         ofertaController = new OfertaLaboralController(ofertaService);
         postulacionController = new PostulacionController(postulacionService, gestionAnalisisService, emailService);
         requisitoController = new RequisitoCargoController(requisitoRepo);
-        solicitudController = new SolicitudEvaluacionController(solicitudRepo, postulacionRepo, candidatoRepo, emailService);
+        solicitudController = new SolicitudEvaluacionController(solicitudRepo, postulacionRepo, candidatoRepo, emailService, usuarioRepo);
         usuarioController = new UsuarioController(usuarioRepo);
     }
 

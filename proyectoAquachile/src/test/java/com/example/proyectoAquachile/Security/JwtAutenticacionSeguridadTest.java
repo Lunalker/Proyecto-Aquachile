@@ -29,6 +29,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -57,6 +58,7 @@ class JwtAutenticacionSeguridadTest {
     void prepararUsuarios() {
         crearOActualizar("analista.jwt", "analista.jwt@aquachile.cl", "ClaveSegura123", "ANALISTA");
         crearOActualizar("evaluador.jwt", "evaluador.jwt@aquachile.cl", "ClaveSegura123", "EVALUADOR");
+        crearOActualizar("jefatura.jwt", "jefatura.jwt@aquachile.cl", "ClaveSegura123", "JEFATURA");
     }
 
     private void crearOActualizar(String username, String correo, String rawPass, String rol) {
@@ -157,6 +159,35 @@ class JwtAutenticacionSeguridadTest {
         // Evaluador SÍ puede consultar solicitudes compartidas
         mockMvc.perform(get("/api/solicitudes").cookie(cookieEvaluador))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void jefaturaConsultaSoloSuDashboardYNoPuedeModificarSolicitudes() throws Exception {
+        Cookie cookieJefatura = autenticarYObtenerCookie("jefatura.jwt", "ClaveSegura123");
+
+        mockMvc.perform(get("/api/jefatura/dashboard").cookie(cookieJefatura))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/solicitudes").cookie(cookieJefatura))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/candidatos").cookie(cookieJefatura))
+                .andExpect(status().isForbidden());
+
+        CsrfContext csrf = obtenerCsrf();
+        var req = put("/api/solicitudes/1/plazo")
+                .cookie(cookieJefatura)
+                .header("X-CSRF-TOKEN", csrf.token())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fechaLimite\":\"2026-12-20\"}");
+        if (csrf.xsrfCookie() != null) req.cookie(csrf.xsrfCookie());
+        mockMvc.perform(req).andExpect(status().isForbidden());
+
+        var reqAsignacion = put("/api/solicitudes/1/asignacion")
+                .cookie(cookieJefatura)
+                .header("X-CSRF-TOKEN", csrf.token())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"evaluadorAsignado\":\"evaluador.jwt\",\"profesionalResponsable\":\"Jefatura\"}");
+        if (csrf.xsrfCookie() != null) reqAsignacion.cookie(csrf.xsrfCookie());
+        mockMvc.perform(reqAsignacion).andExpect(status().isForbidden());
     }
 
     @Test

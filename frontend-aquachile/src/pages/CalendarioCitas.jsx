@@ -40,6 +40,7 @@ export default function CalendarioCitas() {
   const [candidatos, setCandidatos] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
+  const [actualizandoCita, setActualizandoCita] = useState(null);
 
   const [mesActual, setMesActual] = useState(
     () => new Date(hoy.getFullYear(), hoy.getMonth(), 1)
@@ -66,6 +67,21 @@ export default function CalendarioCitas() {
     cargar();
     return () => { activo = false; };
   }, []);
+
+  async function cambiarEstadoCita(candidato, nuevoEstado) {
+    setActualizandoCita(candidato.id);
+    setError('');
+    try {
+      const respuesta = await api.put(`/candidatos/${candidato.id}/cita/estado`, { estado: nuevoEstado });
+      setCandidatos((actuales) => actuales.map((item) => item.id === candidato.id
+        ? { ...item, ...respuesta.data }
+        : item));
+    } catch {
+      setError('No fue posible actualizar el estado de la cita. Comprueba tus permisos y la conexión.');
+    } finally {
+      setActualizandoCita(null);
+    }
+  }
 
   // Agrupa citas por fecha YYYY-MM-DD ordenadas por hora
   const citasPorFecha = useMemo(() => {
@@ -114,7 +130,7 @@ export default function CalendarioCitas() {
     const prefijo = `${mesActual.getFullYear()}-${String(mesActual.getMonth() + 1).padStart(2, '0')}`;
     let total = 0;
     for (const [fecha, lista] of citasPorFecha.entries()) {
-      if (fecha.startsWith(prefijo)) total += lista.length;
+      if (fecha.startsWith(prefijo)) total += lista.filter((c) => String(c.estadoCita || 'AGENDADA').toUpperCase() !== 'CANCELADA').length;
     }
     return total;
   }, [citasPorFecha, mesActual]);
@@ -319,7 +335,7 @@ export default function CalendarioCitas() {
           <div className="panel-heading">
             <div>
               <h2>Citas del {fechaSeleccionada}</h2>
-              <p>{citasDelDia.length} entrevista(s) programada(s)</p>
+              <p>{citasDelDia.filter((c) => String(c.estadoCita || 'AGENDADA').toUpperCase() !== 'CANCELADA').length} vigente(s) · {citasDelDia.length} registrada(s)</p>
             </div>
           </div>
 
@@ -349,9 +365,14 @@ export default function CalendarioCitas() {
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span className="status-badge interno">
-                        {obtenerEtiquetaBloque(c.horaCita)}
-                      </span>
+                      <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span className="status-badge interno">
+                          {obtenerEtiquetaBloque(c.horaCita)}
+                        </span>
+                        <span className={`status-badge ${String(c.estadoCita || 'AGENDADA').toUpperCase() === 'CANCELADA' ? 'externo' : 'interno'}`}>
+                          {String(c.estadoCita || 'AGENDADA').toUpperCase() === 'CANCELADA' ? 'Cita cancelada' : 'Cita vigente'}
+                        </span>
+                      </div>
                       <span className="text-xs text-slate-400">#{c.id}</span>
                     </div>
 
@@ -368,6 +389,21 @@ export default function CalendarioCitas() {
                       >
                         Ver ficha
                       </Link>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-small"
+                        disabled={actualizandoCita === c.id}
+                        onClick={() => cambiarEstadoCita(
+                          c,
+                          String(c.estadoCita || 'AGENDADA').toUpperCase() === 'CANCELADA' ? 'AGENDADA' : 'CANCELADA'
+                        )}
+                      >
+                        {actualizandoCita === c.id
+                          ? 'Actualizando...'
+                          : String(c.estadoCita || 'AGENDADA').toUpperCase() === 'CANCELADA'
+                            ? 'Reactivar cita'
+                            : 'Cancelar cita'}
+                      </button>
                       {urlCalendar && (
                         <a
                           href={urlCalendar}

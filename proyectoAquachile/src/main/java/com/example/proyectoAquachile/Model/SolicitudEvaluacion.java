@@ -37,6 +37,12 @@ public class SolicitudEvaluacion {
 
     private String estado;
 
+    @Column(name = "evaluador_asignado", length = 100)
+    private String evaluadorAsignado;
+
+    @Column(name = "fecha_limite")
+    private LocalDate fechaLimite;
+
     @Column(name = "profesional_responsable")
     private String profesionalResponsable;
 
@@ -84,6 +90,12 @@ public class SolicitudEvaluacion {
 
     public String getEstado() { return estado; }
     public void setEstado(String estado) { this.estado = estado; }
+
+    public String getEvaluadorAsignado() { return evaluadorAsignado; }
+    public void setEvaluadorAsignado(String evaluadorAsignado) { this.evaluadorAsignado = evaluadorAsignado; }
+
+    public LocalDate getFechaLimite() { return fechaLimite; }
+    public void setFechaLimite(LocalDate fechaLimite) { this.fechaLimite = fechaLimite; }
 
     public String getProfesionalResponsable() { return profesionalResponsable; }
     public void setProfesionalResponsable(String profesionalResponsable) { this.profesionalResponsable = profesionalResponsable; }
