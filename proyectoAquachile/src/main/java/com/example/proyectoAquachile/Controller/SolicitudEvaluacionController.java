@@ -7,6 +7,7 @@ import com.example.proyectoAquachile.Model.SolicitudEvaluacion;
 import com.example.proyectoAquachile.Repository.CandidatoRepository;
 import com.example.proyectoAquachile.Repository.PostulacionRepository;
 import com.example.proyectoAquachile.Repository.SolicitudEvaluacionRepository;
+import com.example.proyectoAquachile.Repository.UsuarioRepository;
 import com.example.proyectoAquachile.Service.EmailService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -33,16 +34,19 @@ public class SolicitudEvaluacionController {
     private final PostulacionRepository postulacionRepository;
     private final CandidatoRepository candidatoRepository;
     private final EmailService emailService;
+    private final UsuarioRepository usuarioRepository;
 
     public SolicitudEvaluacionController(
             SolicitudEvaluacionRepository repository,
             PostulacionRepository postulacionRepository,
             CandidatoRepository candidatoRepository,
-            EmailService emailService) {
+            EmailService emailService,
+            UsuarioRepository usuarioRepository) {
         this.repository = repository;
         this.postulacionRepository = postulacionRepository;
         this.candidatoRepository = candidatoRepository;
         this.emailService = emailService;
+        this.usuarioRepository = usuarioRepository;
     }
 
     @Operation(
@@ -90,6 +94,15 @@ public class SolicitudEvaluacionController {
         Candidato candidatoCompleto = candidatoRepository.findById(solicitud.getCandidato().getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El candidato indicado no existe."));
         solicitud.setCandidato(candidatoCompleto);
+
+        String usernameEvaluador = solicitud.getEvaluadorAsignado();
+        if (usernameEvaluador != null && !usernameEvaluador.isBlank()) {
+            var evaluador = usuarioRepository.findByUsername(usernameEvaluador.trim())
+                    .filter(usuario -> usuario.isActivo() && "EVALUADOR".equals(usuario.getRol()))
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST, "El evaluador asignado debe corresponder a una cuenta EVALUADOR activa."));
+            solicitud.setEvaluadorAsignado(evaluador.getUsername());
+        }
 
         Long postulacionId = solicitud.getPostulacionId();
         if (postulacionId != null) {

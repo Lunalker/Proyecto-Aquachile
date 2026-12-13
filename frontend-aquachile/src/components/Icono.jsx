@@ -19,6 +19,7 @@ const rutas = {
   editar: <><path d="m16 4 4 4-12 12H4v-4z"/><path d="m14 6 4 4"/></>,
   documento: <><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2"/><path d="M14 3v6h5M9 14h6M9 18h6"/></>,
   aviso: <><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></>,
+  actualizar: <><path d="M20 11a8 8 0 0 0-14.9-4L3 10"/><path d="M3 4v6h6"/><path d="M4 13a8 8 0 0 0 14.9 4L21 14"/><path d="M21 20v-6h-6"/></>,
   filtro: <><path d="M3 5h18M6 12h12M9 19h6"/></>,
   escudo: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 11 2 2 4-4"/></>,
   olas: <><path d="M2 15c3-3 5-3 8 0s5 3 8 0 4-3 4-3"/><path d="M2 20c3-3 5-3 8 0s5 3 8 0 4-3 4-3"/><path d="M2 10c3-3 5-3 8 0s5 3 8 0 4-3 4-3"/></>,

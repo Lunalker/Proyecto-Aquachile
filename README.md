@@ -167,6 +167,7 @@ El backend reconoce dos roles internos:
 |---|---|
 | **ANALISTA** | Administrar ofertas y candidatos; consultar postulaciones y documentos; crear solicitudes; ejecutar y validar análisis de CV; administrar requisitos de cargo; consultar el dashboard y gestionar cuentas internas autorizadas. |
 | **EVALUADOR** | Consultar solicitudes y antecedentes autorizados; consultar análisis de CV previamente validados; registrar evaluaciones y actualizar estados de las solicitudes según los permisos configurados. |
+| **JEFATURA** | Consultar exclusivamente indicadores agregados, carga por evaluador/responsable y plazos mediante el Dashboard de Jefatura. No puede modificar solicitudes ni evaluaciones. |
 
 El portal público no requiere una cuenta interna. La autorización se aplica en el backend; ocultar una opción en la interfaz no sustituye la protección de los endpoints.
 

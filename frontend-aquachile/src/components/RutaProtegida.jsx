@@ -7,7 +7,8 @@ export default function RutaProtegida({ roles }) {
   if (cargando) return <p role="status" className="p-8 text-center text-gray-600">Verificando sesión...</p>;
   if (!usuario) return <Navigate to="/login" state={{ desde: location.pathname }} replace />;
   if (roles && !roles.includes(usuario.rol)) {
-    return <Navigate to={usuario.rol === 'EVALUADOR' ? '/solicitudes' : '/'} replace />;
+    const destino = usuario.rol === 'JEFATURA' ? '/jefatura' : usuario.rol === 'EVALUADOR' ? '/solicitudes' : '/';
+    return <Navigate to={destino} replace />;
   }
   return <Outlet />;
 }

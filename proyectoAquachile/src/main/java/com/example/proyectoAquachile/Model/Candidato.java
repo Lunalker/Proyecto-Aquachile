@@ -30,6 +30,9 @@ public class Candidato {
     @Column(name = "hora_cita", length = 10)
     private String horaCita;  // Ej: "10:00"
 
+    @Column(name = "estado_cita", length = 20)
+    private String estadoCita;
+
 // Agrega sus getters y setters (getFechaCita / setFechaCita, getHoraCita / setHoraCita)
 
     // Campos extra basados en el Excel
@@ -62,6 +65,9 @@ public class Candidato {
 
     public String getFamiliaCargo() { return familiaCargo; }
     public void setFamiliaCargo(String familiaCargo) { this.familiaCargo = familiaCargo; }
+
+    public String getEstadoCita() { return estadoCita; }
+    public void setEstadoCita(String estadoCita) { this.estadoCita = estadoCita; }
 
     public String getOrigen() { return origen; }
     public void setOrigen(String origen) { this.origen = origen; }

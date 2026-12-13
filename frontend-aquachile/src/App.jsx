@@ -6,6 +6,8 @@ import Icono from './components/Icono';
 import TutorialEspecialistas from './components/TutorialEspecialistas';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
+import DashboardJefatura from './pages/DashboardJefatura';
+import GestionPlazos from './pages/GestionPlazos';
 import FormularioCandidato from './pages/FormularioCandidato';
 import CandidatoDetalle from './pages/CandidatoDetalle';
 import NuevaSolicitud from './pages/NuevaSolicitud';
@@ -25,6 +27,8 @@ function Logo({ oscuro = false }) {
 
 function nombreSeccion(ruta) {
   if (ruta === '/') return 'Panel general';
+  if (ruta === '/jefatura') return 'Dashboard de Jefatura';
+  if (ruta === '/plazos') return 'Gestión de plazos';
   if (ruta === '/ofertas') return 'Gestión de ofertas laborales';
   if (ruta === '/calendario') return 'Calendario de citas';
   if (ruta === '/solicitudes') return 'Solicitudes';
@@ -44,12 +48,16 @@ function EntornoPrivado() {
   const [error, setError] = useState('');
   const [repetirTutorial, setRepetirTutorial] = useState(0);
   const analista = usuario?.rol === 'ANALISTA';
-  const rolNombre = analista ? 'Analista de reclutamiento' : 'Profesional evaluador';
-  const links = analista ? [
+  const jefatura = usuario?.rol === 'JEFATURA';
+  const rolNombre = jefatura ? 'Jefatura · consulta' : analista ? 'Analista de reclutamiento' : 'Profesional evaluador';
+  const links = jefatura ? [
+    { to: '/jefatura', texto: 'Dashboard de Jefatura', icono: 'panel', fin: true },
+  ] : analista ? [
     { to: '/', texto: 'Panel general', icono: 'panel', fin: true },
     { to: '/ofertas', texto: 'Gestión de ofertas', icono: 'documento' },
     { to: '/nuevo-candidato', texto: 'Registrar candidato', icono: 'usuarios' },
     { to: '/solicitudes', texto: 'Solicitudes', icono: 'clipboard' },
+    { to: '/plazos', texto: 'Gestión de plazos', icono: 'reloj' },
     { to: '/calendario', texto: 'Calendario de citas', icono: 'grafico' },
   ] : [
     { to: '/solicitudes', texto: 'Bandeja de evaluaciones', icono: 'clipboard' },
@@ -90,7 +98,7 @@ function EntornoPrivado() {
           <span className="profile-avatar">{usuario?.usuario?.charAt(0).toUpperCase() || 'U'}</span>
           <span className="sidebar-profile-copy"><strong>{usuario?.usuario}</strong><small>{rolNombre}</small></span>
         </div>
-        <button
+        {!jefatura && <button
           type="button"
           className="sidebar-link sidebar-tour-trigger"
           style={{ border: 0, background: 'transparent', width: '100%', textAlign: 'left' }}
@@ -101,7 +109,7 @@ function EntornoPrivado() {
         >
           <Icono nombre="aviso" size={16} />
           Volver a ver el tutorial
-        </button>
+        </button>}
       </div>
       <div className="sidebar-foot">
         <div className="privacy-note"><Icono nombre="escudo" size={17}/><span>Entorno académico seguro<br/><small>Solo datos ficticios</small></span></div>
@@ -119,14 +127,14 @@ function EntornoPrivado() {
         <div className="topbar-right">
           <span className="environment-pill"><span className="status-dot"/>MVP académico</span>
           {analista && <MenuNotificaciones />}
-          <div className="topbar-user"><span className="topbar-avatar">{usuario?.usuario?.charAt(0).toUpperCase() || 'U'}</span><span><strong>{usuario?.usuario}</strong><small>{analista ? 'Analista' : 'Evaluador'}</small></span></div>
+          <div className="topbar-user"><span className="topbar-avatar">{usuario?.usuario?.charAt(0).toUpperCase() || 'U'}</span><span><strong>{usuario?.usuario}</strong><small>{jefatura ? 'Jefatura' : analista ? 'Analista' : 'Evaluador'}</small></span></div>
         </div>
       </header>
       {error && <div role="alert" className="global-alert">{error}</div>}
       <main id="contenido-principal" className="workspace-main"><Outlet/></main>
       <footer className="workspace-footer">AquaChile · Prototipo académico de gestión psicolaboral <span>Full Stack II · VcM</span></footer>
     </div>
-    <TutorialEspecialistas replayToken={repetirTutorial} />
+    {!jefatura && <TutorialEspecialistas replayToken={repetirTutorial} />}
   </div>;
 }
 
@@ -135,7 +143,7 @@ function AppRutas() {
   if (cargando) return <div className="startup-screen"><span className="brand-mark"><Icono nombre="olas" size={26}/></span><p>Verificando sesión...</p></div>;
   return <Routes>
     <Route path="/login" element={<Login/>}/>
-    <Route element={<RutaProtegida roles={['ANALISTA', 'EVALUADOR']} />}>
+    <Route element={<RutaProtegida roles={['ANALISTA', 'EVALUADOR', 'JEFATURA']} />}>
       <Route element={<EntornoPrivado/>}>
         <Route element={<RutaProtegida roles={['ANALISTA']} />}>
           <Route path="/" element={<Dashboard/>}/>
@@ -143,16 +151,24 @@ function AppRutas() {
           <Route path="/nuevo-candidato" element={<FormularioCandidato/>}/>
           <Route path="/nueva-solicitud/:idCandidato" element={<NuevaSolicitud/>}/>
           <Route path="/calendario" element={<CalendarioCitas/>}/>
+          <Route path="/plazos" element={<GestionPlazos/>}/>
         </Route>
-        <Route path="/candidatos/:idCandidato" element={<CandidatoDetalle/>}/>
-        <Route path="/solicitudes" element={<ListadoSolicitudes/>}/>
-        <Route path="/documentos/:idCandidato" element={<DocumentosCandidato/>}/>
+        <Route element={<RutaProtegida roles={['JEFATURA']} />}>
+          <Route path="/jefatura" element={<DashboardJefatura/>}/>
+        </Route>
+        <Route element={<RutaProtegida roles={['ANALISTA']} />}>
+          <Route path="/candidatos/:idCandidato" element={<CandidatoDetalle/>}/>
+        </Route>
+        <Route element={<RutaProtegida roles={['ANALISTA', 'EVALUADOR']} />}>
+          <Route path="/solicitudes" element={<ListadoSolicitudes/>}/>
+          <Route path="/documentos/:idCandidato" element={<DocumentosCandidato/>}/>
+        </Route>
         <Route element={<RutaProtegida roles={['EVALUADOR']} />}>
           <Route path="/evaluar/:idSolicitud" element={<GestionarEvaluacion/>}/>
         </Route>
       </Route>
     </Route>
-    <Route path="*" element={<Navigate to={!usuario ? '/login' : usuario.rol === 'EVALUADOR' ? '/solicitudes' : '/'} replace/>}/>
+    <Route path="*" element={<Navigate to={!usuario ? '/login' : usuario.rol === 'JEFATURA' ? '/jefatura' : usuario.rol === 'EVALUADOR' ? '/solicitudes' : '/'} replace/>}/>
   </Routes>;
 }
 
