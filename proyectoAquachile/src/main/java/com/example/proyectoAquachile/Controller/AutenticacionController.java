@@ -228,9 +228,9 @@ public class AutenticacionController {
             if (!ROLES_INTERNOS.contains(rolSolicitado)) {
                 return ResponseEntity.badRequest().body(Map.of("error", "Rol no reconocido."));
             }
-            if (!this.inviteCode.isEmpty() && !this.inviteCode.equals(codigoInvitacionRecibido)) {
+            if (this.inviteCode.isEmpty() || !this.inviteCode.equals(codigoInvitacionRecibido)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
-                        "error", "Código de invitación inválido para asignar roles internos privilegiados."
+                        "error", "Código de invitación inválido o no habilitado para asignar roles internos privilegiados."
                 ));
             }
             rolAsignado = rolSolicitado;

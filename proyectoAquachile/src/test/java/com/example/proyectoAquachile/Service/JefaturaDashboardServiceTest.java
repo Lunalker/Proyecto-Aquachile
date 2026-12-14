@@ -1,7 +1,6 @@
 package com.example.proyectoAquachile.Service;
 
 import com.example.proyectoAquachile.Model.Candidato;
-import com.example.proyectoAquachile.Model.Evaluacion;
 import com.example.proyectoAquachile.Model.SolicitudEvaluacion;
 import com.example.proyectoAquachile.Repository.CandidatoRepository;
 import com.example.proyectoAquachile.Repository.EvaluacionRepository;
@@ -19,6 +18,8 @@ import java.time.ZoneId;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -74,7 +75,6 @@ class JefaturaDashboardServiceTest {
         assertEquals(0L, response.plazos().atrasadas());
     }
 
-
     @Test
     void cuentaSoloEntrevistasFuturasConHoraYNoCanceladas() {
         LocalDate hoy = LocalDate.now(ZoneId.of("America/Santiago"));
@@ -91,14 +91,18 @@ class JefaturaDashboardServiceTest {
         Candidato sinHora = new Candidato();
         sinHora.setFechaCita(hoy.plusDays(3).toString());
 
+        var filaAgendada = cita(agendada.getFechaCita(), agendada.getHoraCita(), agendada.getEstadoCita());
+        var filaCancelada = cita(cancelada.getFechaCita(), cancelada.getHoraCita(), cancelada.getEstadoCita());
+        var filaSinHora = cita(sinHora.getFechaCita(), sinHora.getHoraCita(), sinHora.getEstadoCita());
+
         when(solicitudRepository.findAllWithCandidato()).thenReturn(List.of());
         when(evaluacionRepository.findAllWithSolicitud()).thenReturn(List.of());
         when(postulacionRepository.countByFechaPostulacionGreaterThanEqualAndFechaPostulacionLessThan(
                 hoy.minusDays(29).atStartOfDay(), hoy.plusDays(1).atStartOfDay())).thenReturn(0L);
         when(candidatoRepository.findCitasParaDashboard()).thenReturn(List.of(
-                cita(agendada.getFechaCita(), agendada.getHoraCita(), agendada.getEstadoCita()),
-                cita(cancelada.getFechaCita(), cancelada.getHoraCita(), cancelada.getEstadoCita()),
-                cita(sinHora.getFechaCita(), sinHora.getHoraCita(), sinHora.getEstadoCita())
+                filaAgendada,
+                filaCancelada,
+                filaSinHora
         ));
         when(usuarioRepository.findByRolAndActivoTrue("EVALUADOR")).thenReturn(List.of());
 
@@ -106,7 +110,6 @@ class JefaturaDashboardServiceTest {
 
         assertEquals(1L, response.kpis().entrevistasAgendadas());
     }
-
 
     @Test
     void mantienePendientesActualesAunqueSeanAnterioresAlPeriodo() {
@@ -128,10 +131,10 @@ class JefaturaDashboardServiceTest {
     }
 
     private CandidatoRepository.CitaDashboardRow cita(String fecha, String hora, String estado) {
-        CandidatoRepository.CitaDashboardRow cita = org.mockito.Mockito.mock(CandidatoRepository.CitaDashboardRow.class);
-        when(cita.getFechaCita()).thenReturn(fecha);
-        when(cita.getHoraCita()).thenReturn(hora);
-        when(cita.getEstadoCita()).thenReturn(estado);
+        CandidatoRepository.CitaDashboardRow cita = mock(CandidatoRepository.CitaDashboardRow.class);
+        lenient().when(cita.getFechaCita()).thenReturn(fecha);
+        lenient().when(cita.getHoraCita()).thenReturn(hora);
+        lenient().when(cita.getEstadoCita()).thenReturn(estado);
         return cita;
     }
 
