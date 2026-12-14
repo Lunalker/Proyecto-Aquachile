@@ -60,7 +60,7 @@ describe('Vista CandidatoDetalle', () => {
     );
   };
 
-  it('debe cargar y desplegar los datos del candidato, sus accesos directos y enlace a vista del día en Google Calendar', async () => {
+  it('debe desplegar datos del candidato sin solicitud y mostrar botones de agendar y ver cita en Google Calendar', async () => {
     configurarMocksBase();
     renderConRuta();
 
@@ -76,11 +76,40 @@ describe('Vista CandidatoDetalle', () => {
     const linkSolicitud = screen.getByRole('link', { name: /crear solicitud/i });
     expect(linkSolicitud).toHaveAttribute('href', '/nueva-solicitud/1');
 
+    const linkAgendar = screen.getByRole('link', { name: /agendar cita en google calendar/i });
+    expect(linkAgendar.getAttribute('href')).toContain('calendar.google.com/calendar/render');
+
     const linkCalendar = screen.getByRole('link', { name: /ver cita en google calendar/i });
     expect(linkCalendar).toHaveAttribute('href', 'https://calendar.google.com/calendar/r/day/2026/12/11');
   });
 
-  it('debe ocultar el botón de Google Calendar y de edición cuando la solicitud ya está finalizada', async () => {
+  it('debe ocultar el botón Agendar cita cuando el candidato ya tiene solicitud asociada en curso', async () => {
+    configurarMocksBase({
+      solicitudes: [
+        {
+          id: 20,
+          candidato: { id: 1 },
+          cargo: 'Jefa de Planta',
+          estado: 'Pendiente',
+          profesionalResponsable: 'Evaluador 1',
+          observaciones: 'Entrevista inicial',
+        },
+      ],
+    });
+
+    renderConRuta();
+
+    await waitFor(() => {
+      expect(screen.getByText('María González')).toBeInTheDocument();
+      expect(screen.getByText(/entrevista inicial/i)).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('link', { name: /agendar cita en google calendar/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /ver cita en google calendar/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /crear solicitud/i })).not.toBeInTheDocument();
+  });
+
+  it('debe ocultar botones de Google Calendar y edición cuando la solicitud ya está finalizada', async () => {
     configurarMocksBase({
       solicitudes: [
         {
@@ -97,6 +126,7 @@ describe('Vista CandidatoDetalle', () => {
           solicitud: { id: 20 },
           estadoEvaluacion: 'Recomendado',
           resultado: 'Aprobada.',
+          fechaEvaluacion: '2026-12-12',
         },
       ],
     });
@@ -108,13 +138,13 @@ describe('Vista CandidatoDetalle', () => {
       expect(screen.getByText('Recomendado')).toBeInTheDocument();
     });
 
-    expect(screen.queryByRole('link', { name: /ver cita en google calendar/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /google calendar/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /editar candidato/i })).not.toBeInTheDocument();
   });
 
-  it('debe permitir habilitar la edición y guardar los cambios', async () => {
+  it('debe permitir editar, usar opción manual en catálogo y guardar los cambios', async () => {
     configurarMocksBase();
-    api.put.mockResolvedValueOnce({ data: { ...candidatoMock, nombre: 'María González Updated' } });
+    api.put.mockResolvedValueOnce({ data: { ...candidatoMock, nombre: 'María González Updated', unidad: 'Calidad' } });
 
     renderConRuta();
 
@@ -125,12 +155,18 @@ describe('Vista CandidatoDetalle', () => {
     const inputNombre = screen.getByLabelText(/nombre completo \*/i);
     fireEvent.change(inputNombre, { target: { value: 'María González Updated' } });
 
+    const selectUnidad = screen.getByLabelText(/unidad/i);
+    fireEvent.change(selectUnidad, { target: { value: '__OTRO__' } });
+
+    const inputUnidadManual = screen.getByLabelText(/unidad/i);
+    fireEvent.change(inputUnidadManual, { target: { value: 'Calidad' } });
+
     fireEvent.click(screen.getByRole('button', { name: /guardar cambios/i }));
 
     await waitFor(() => {
       expect(api.put).toHaveBeenCalledWith(
         '/candidatos/1',
-        expect.objectContaining({ nombre: 'María González Updated' })
+        expect.objectContaining({ nombre: 'María González Updated', unidad: 'Calidad' })
       );
       expect(screen.getByRole('status')).toHaveTextContent(/actualizaron correctamente/i);
     });
@@ -170,7 +206,7 @@ describe('Vista CandidatoDetalle', () => {
     expect(api.put).not.toHaveBeenCalled();
   });
 
-  it('debe mostrar mensaje de conflicto (409) si el correo ya pertenece a otro candidato', async () => {
+  it('debe mostrar mensaje de conflicto (409) y error 400 al fallar actualización', async () => {
     configurarMocksBase();
     api.put.mockRejectedValueOnce({ response: { status: 409 } });
 
@@ -183,6 +219,13 @@ describe('Vista CandidatoDetalle', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/correo no pertenezca a otro candidato/i);
+    });
+
+    api.put.mockRejectedValueOnce({ response: { status: 400 } });
+    fireEvent.click(screen.getByRole('button', { name: /guardar cambios/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/revisa los campos obligatorios/i);
     });
   });
 
