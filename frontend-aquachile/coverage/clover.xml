@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<coverage generated="1797214013749" clover="3.2.0">
-  <project timestamp="1797214013749" name="All files">
+<coverage generated="1797365102638" clover="3.2.0">
+  <project timestamp="1797365102638" name="All files">
     <metrics statements="1738" coveredstatements="1490" conditionals="2012" coveredconditionals="1403" methods="512" coveredmethods="411" elements="4262" coveredelements="3304" complexity="0" loc="1738" ncloc="1738" packages="6" files="28" classes="28"/>
     <package name="components">
       <metrics statements="246" coveredstatements="178" conditionals="220" coveredconditionals="120" methods="61" coveredmethods="48"/>
-      <file name="AgendarCitaCalendar.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/components/AgendarCitaCalendar.jsx">
+      <file name="AgendarCitaCalendar.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\components\AgendarCitaCalendar.jsx">
         <metrics statements="17" coveredstatements="17" conditionals="27" coveredconditionals="18" methods="6" coveredmethods="6"/>
         <line num="17" count="147" type="stmt"/>
         <line num="18" count="147" type="stmt"/>
@@ -24,18 +24,18 @@
         <line num="86" count="1" type="stmt"/>
         <line num="89" count="1911" type="stmt"/>
       </file>
-      <file name="EstadoBadge.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/components/EstadoBadge.jsx">
+      <file name="EstadoBadge.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\components\EstadoBadge.jsx">
         <metrics statements="3" coveredstatements="3" conditionals="8" coveredconditionals="6" methods="1" coveredmethods="1"/>
         <line num="2" count="18" type="cond" truecount="1" falsecount="1"/>
         <line num="3" count="18" type="cond" truecount="5" falsecount="1"/>
         <line num="4" count="18" type="stmt"/>
       </file>
-      <file name="Icono.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/components/Icono.jsx">
+      <file name="Icono.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\components\Icono.jsx">
         <metrics statements="2" coveredstatements="2" conditionals="4" coveredconditionals="3" methods="1" coveredmethods="1"/>
         <line num="3" count="12" type="stmt"/>
         <line num="30" count="3141" type="cond" truecount="1" falsecount="1"/>
       </file>
-      <file name="MenuNotificaciones.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/components/MenuNotificaciones.jsx">
+      <file name="MenuNotificaciones.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\components\MenuNotificaciones.jsx">
         <metrics statements="58" coveredstatements="57" conditionals="49" coveredconditionals="39" methods="21" coveredmethods="21"/>
         <line num="6" count="1" type="stmt"/>
         <line num="9" count="3" type="stmt"/>
@@ -96,7 +96,7 @@
         <line num="177" count="12" type="stmt"/>
         <line num="181" count="2" type="stmt"/>
       </file>
-      <file name="RutaProtegida.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/components/RutaProtegida.jsx">
+      <file name="RutaProtegida.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\components\RutaProtegida.jsx">
         <metrics statements="8" coveredstatements="8" conditionals="12" coveredconditionals="11" methods="1" coveredmethods="1"/>
         <line num="5" count="5" type="stmt"/>
         <line num="6" count="5" type="stmt"/>
@@ -107,15 +107,15 @@
         <line num="11" count="2" type="stmt"/>
         <line num="13" count="1" type="stmt"/>
       </file>
-      <file name="TarjetaIndicador.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/components/TarjetaIndicador.jsx">
+      <file name="TarjetaIndicador.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\components\TarjetaIndicador.jsx">
         <metrics statements="2" coveredstatements="2" conditionals="3" coveredconditionals="2" methods="1" coveredmethods="1"/>
         <line num="3" count="3" type="stmt"/>
         <line num="11" count="260" type="stmt"/>
       </file>
-      <file name="TutorialEspecialistas.css" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/components/TutorialEspecialistas.css">
+      <file name="TutorialEspecialistas.css" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\components\TutorialEspecialistas.css">
         <metrics statements="0" coveredstatements="0" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0"/>
       </file>
-      <file name="TutorialEspecialistas.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/components/TutorialEspecialistas.jsx">
+      <file name="TutorialEspecialistas.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\components\TutorialEspecialistas.jsx">
         <metrics statements="156" coveredstatements="89" conditionals="117" coveredconditionals="41" methods="30" coveredmethods="17"/>
         <line num="8" count="1" type="stmt"/>
         <line num="9" count="1" type="stmt"/>
@@ -277,7 +277,7 @@
     </package>
     <package name="constants">
       <metrics statements="26" coveredstatements="26" conditionals="22" coveredconditionals="20" methods="5" coveredmethods="5"/>
-      <file name="catalogosCargos.js" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/constants/catalogosCargos.js">
+      <file name="catalogosCargos.js" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\constants\catalogosCargos.js">
         <metrics statements="19" coveredstatements="19" conditionals="13" coveredconditionals="11" methods="3" coveredmethods="3"/>
         <line num="1" count="3" type="stmt"/>
         <line num="3" count="3" type="stmt"/>
@@ -299,7 +299,7 @@
         <line num="117" count="1286" type="stmt"/>
         <line num="120" count="165" type="stmt"/>
       </file>
-      <file name="tutorialEspecialistas.js" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/constants/tutorialEspecialistas.js">
+      <file name="tutorialEspecialistas.js" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\constants\tutorialEspecialistas.js">
         <metrics statements="7" coveredstatements="7" conditionals="9" coveredconditionals="9" methods="2" coveredmethods="2"/>
         <line num="6" count="2" type="stmt"/>
         <line num="74" count="2" type="stmt"/>
@@ -312,7 +312,7 @@
     </package>
     <package name="context">
       <metrics statements="36" coveredstatements="23" conditionals="10" coveredconditionals="5" methods="8" coveredmethods="5"/>
-      <file name="AuthContext.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/context/AuthContext.jsx">
+      <file name="AuthContext.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\context\AuthContext.jsx">
         <metrics statements="36" coveredstatements="23" conditionals="10" coveredconditionals="5" methods="8" coveredmethods="5"/>
         <line num="4" count="2" type="stmt"/>
         <line num="7" count="4" type="stmt"/>
@@ -354,7 +354,7 @@
     </package>
     <package name="pages">
       <metrics statements="1377" coveredstatements="1211" conditionals="1712" coveredconditionals="1220" methods="430" coveredmethods="345"/>
-      <file name="CalendarioCitas.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/CalendarioCitas.jsx">
+      <file name="CalendarioCitas.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\CalendarioCitas.jsx">
         <metrics statements="95" coveredstatements="86" conditionals="85" coveredconditionals="62" methods="33" coveredmethods="28"/>
         <line num="7" count="1" type="stmt"/>
         <line num="8" count="1" type="stmt"/>
@@ -452,7 +452,7 @@
         <line num="354" count="2" type="stmt"/>
         <line num="396" count="0" type="stmt"/>
       </file>
-      <file name="CandidatoDetalle.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/CandidatoDetalle.jsx">
+      <file name="CandidatoDetalle.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\CandidatoDetalle.jsx">
         <metrics statements="167" coveredstatements="149" conditionals="219" coveredconditionals="164" methods="54" coveredmethods="42"/>
         <line num="22" count="1" type="stmt"/>
         <line num="24" count="45" type="cond" truecount="1" falsecount="1"/>
@@ -622,7 +622,7 @@
         <line num="634" count="16" type="stmt"/>
         <line num="638" count="208" type="stmt"/>
       </file>
-      <file name="Dashboard.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/Dashboard.jsx">
+      <file name="Dashboard.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\Dashboard.jsx">
         <metrics statements="52" coveredstatements="52" conditionals="93" coveredconditionals="72" methods="15" coveredmethods="15"/>
         <line num="8" count="16" type="cond" truecount="1" falsecount="1"/>
         <line num="11" count="8" type="stmt"/>
@@ -677,10 +677,10 @@
         <line num="227" count="5" type="cond" truecount="3" falsecount="1"/>
         <line num="230" count="5" type="stmt"/>
       </file>
-      <file name="DashboardJefatura.css" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/DashboardJefatura.css">
+      <file name="DashboardJefatura.css" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\DashboardJefatura.css">
         <metrics statements="0" coveredstatements="0" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0"/>
       </file>
-      <file name="DashboardJefatura.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/DashboardJefatura.jsx">
+      <file name="DashboardJefatura.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\DashboardJefatura.jsx">
         <metrics statements="94" coveredstatements="89" conditionals="121" coveredconditionals="87" methods="39" coveredmethods="34"/>
         <line num="6" count="1" type="stmt"/>
         <line num="7" count="9" type="stmt"/>
@@ -777,7 +777,7 @@
         <line num="346" count="0" type="stmt"/>
         <line num="350" count="16" type="stmt"/>
       </file>
-      <file name="DocumentosCandidato.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/DocumentosCandidato.jsx">
+      <file name="DocumentosCandidato.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\DocumentosCandidato.jsx">
         <metrics statements="292" coveredstatements="260" conditionals="401" coveredconditionals="300" methods="74" coveredmethods="57"/>
         <line num="20" count="1" type="stmt"/>
         <line num="21" count="1" type="stmt"/>
@@ -1072,7 +1072,7 @@
         <line num="1125" count="1" type="stmt"/>
         <line num="1133" count="1" type="stmt"/>
       </file>
-      <file name="FormularioCandidato.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/FormularioCandidato.jsx">
+      <file name="FormularioCandidato.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\FormularioCandidato.jsx">
         <metrics statements="152" coveredstatements="126" conditionals="116" coveredconditionals="84" methods="54" coveredmethods="41"/>
         <line num="17" count="1" type="stmt"/>
         <line num="18" count="1" type="stmt"/>
@@ -1227,7 +1227,7 @@
         <line num="571" count="1" type="stmt"/>
         <line num="574" count="2" type="stmt"/>
       </file>
-      <file name="GestionOfertas.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/GestionOfertas.jsx">
+      <file name="GestionOfertas.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\GestionOfertas.jsx">
         <metrics statements="212" coveredstatements="170" conditionals="247" coveredconditionals="182" methods="62" coveredmethods="54"/>
         <line num="19" count="1" type="stmt"/>
         <line num="21" count="1" type="stmt"/>
@@ -1442,10 +1442,10 @@
         <line num="924" count="1" type="stmt"/>
         <line num="984" count="0" type="stmt"/>
       </file>
-      <file name="GestionPlazos.css" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/GestionPlazos.css">
+      <file name="GestionPlazos.css" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\GestionPlazos.css">
         <metrics statements="0" coveredstatements="0" conditionals="0" coveredconditionals="0" methods="0" coveredmethods="0"/>
       </file>
-      <file name="GestionPlazos.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/GestionPlazos.jsx">
+      <file name="GestionPlazos.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\GestionPlazos.jsx">
         <metrics statements="51" coveredstatements="49" conditionals="50" coveredconditionals="30" methods="23" coveredmethods="21"/>
         <line num="7" count="17" type="stmt"/>
         <line num="8" count="17" type="stmt"/>
@@ -1499,7 +1499,7 @@
         <line num="132" count="1" type="stmt"/>
         <line num="135" count="2" type="stmt"/>
       </file>
-      <file name="GestionarEvaluacion.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/GestionarEvaluacion.jsx">
+      <file name="GestionarEvaluacion.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\GestionarEvaluacion.jsx">
         <metrics statements="81" coveredstatements="62" conditionals="132" coveredconditionals="57" methods="28" coveredmethods="12"/>
         <line num="12" count="1" type="stmt"/>
         <line num="42" count="15" type="cond" truecount="1" falsecount="1"/>
@@ -1583,7 +1583,7 @@
         <line num="464" count="1" type="stmt"/>
         <line num="502" count="1" type="stmt"/>
       </file>
-      <file name="ListadoSolicitudes.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/ListadoSolicitudes.jsx">
+      <file name="ListadoSolicitudes.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\ListadoSolicitudes.jsx">
         <metrics statements="60" coveredstatements="57" conditionals="122" coveredconditionals="87" methods="18" coveredmethods="18"/>
         <line num="10" count="1" type="stmt"/>
         <line num="11" count="159" type="cond" truecount="1" falsecount="1"/>
@@ -1646,7 +1646,7 @@
         <line num="291" count="15" type="stmt"/>
         <line num="292" count="15" type="stmt"/>
       </file>
-      <file name="Login.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/Login.jsx">
+      <file name="Login.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\Login.jsx">
         <metrics statements="78" coveredstatements="74" conditionals="74" coveredconditionals="54" methods="14" coveredmethods="12"/>
         <line num="8" count="177" type="stmt"/>
         <line num="9" count="177" type="stmt"/>
@@ -1727,7 +1727,7 @@
         <line num="349" count="6" type="stmt"/>
         <line num="372" count="0" type="stmt"/>
       </file>
-      <file name="NuevaSolicitud.jsx" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/pages/NuevaSolicitud.jsx">
+      <file name="NuevaSolicitud.jsx" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\pages\NuevaSolicitud.jsx">
         <metrics statements="43" coveredstatements="37" conditionals="52" coveredconditionals="41" methods="16" coveredmethods="11"/>
         <line num="7" count="24" type="stmt"/>
         <line num="8" count="24" type="stmt"/>
@@ -1776,7 +1776,7 @@
     </package>
     <package name="services">
       <metrics statements="2" coveredstatements="2" conditionals="1" coveredconditionals="1" methods="1" coveredmethods="1"/>
-      <file name="jefatura.js" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/services/jefatura.js">
+      <file name="jefatura.js" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\services\jefatura.js">
         <metrics statements="2" coveredstatements="2" conditionals="1" coveredconditionals="1" methods="1" coveredmethods="1"/>
         <line num="4" count="6" type="stmt"/>
         <line num="5" count="4" type="stmt"/>
@@ -1784,7 +1784,7 @@
     </package>
     <package name="utils">
       <metrics statements="51" coveredstatements="50" conditionals="47" coveredconditionals="37" methods="7" coveredmethods="7"/>
-      <file name="generarEnlaceGoogleCalendar.js" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/utils/generarEnlaceGoogleCalendar.js">
+      <file name="generarEnlaceGoogleCalendar.js" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\utils\generarEnlaceGoogleCalendar.js">
         <metrics statements="32" coveredstatements="32" conditionals="20" coveredconditionals="12" methods="4" coveredmethods="4"/>
         <line num="5" count="52" type="stmt"/>
         <line num="11" count="4" type="stmt"/>
@@ -1819,7 +1819,7 @@
         <line num="85" count="26" type="stmt"/>
         <line num="88" count="26" type="stmt"/>
       </file>
-      <file name="validarCandidato.js" path="/home/lunalker/Escritorio/Pendejadas/Proyecto-Aquachile/frontend-aquachile/src/utils/validarCandidato.js">
+      <file name="validarCandidato.js" path="C:\Users\padri\OneDrive\Desktop\Nueva carpeta\Proyecto-Aquachile\frontend-aquachile\src\utils\validarCandidato.js">
         <metrics statements="19" coveredstatements="18" conditionals="27" coveredconditionals="25" methods="3" coveredmethods="3"/>
         <line num="4" count="13" type="stmt"/>
         <line num="5" count="122" type="stmt"/>

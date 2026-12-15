@@ -18,6 +18,7 @@ export default function Login() {
     username: '',
     password: '',
     rol: 'ANALISTA',
+    codigoInvitacion: '',
   });
   const [correoVerificar, setCorreoVerificar] = useState('');
   const [codigo, setCodigo] = useState('');
@@ -77,6 +78,7 @@ export default function Login() {
         nombreCompleto: registro.nombreCompleto.trim(),
         correo: correoLimpio,
         username: registro.username.trim(),
+        codigoInvitacion: registro.codigoInvitacion.trim(),
       });
       setCorreoVerificar(correoLimpio);
       setNombre(registro.username.trim());
@@ -113,6 +115,7 @@ export default function Login() {
         username: '',
         password: '',
         rol: 'ANALISTA',
+        codigoInvitacion: '',
       });
       setExito('Correo verificado correctamente. Ya puedes iniciar sesión.');
       setModo('login');
@@ -294,6 +297,20 @@ export default function Login() {
                     placeholder="Mínimo 6 caracteres"
                     required
                     value={registro.password}
+                    disabled={enviando}
+                    onChange={handleRegistroChange}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="reg-codigo-invitacion">Código de invitación</label>
+                  <input
+                    id="reg-codigo-invitacion"
+                    name="codigoInvitacion"
+                    type="password"
+                    autoComplete="off"
+                    placeholder="Código proporcionado por administración"
+                    required
+                    value={registro.codigoInvitacion}
                     disabled={enviando}
                     onChange={handleRegistroChange}
                   />
